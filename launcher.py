@@ -33,8 +33,9 @@ def say(msg: str = "") -> None:
 
 
 def app_dir() -> Path:
-    if (EXE_DIR / "start_all.py").exists():  # the exe sits inside an existing copy of the app (a development checkout)
-        return EXE_DIR
+    for d in (EXE_DIR, EXE_DIR.parent):  # the exe sits inside (or in dist\ of) an existing copy of the app: a development checkout
+        if (d / "start_all.py").exists():
+            return d
     return EXE_DIR / "AI Avatar Studio"
 
 
@@ -45,6 +46,8 @@ def payload() -> zipfile.ZipFile | None:
 
 def unpack(app: Path) -> str:
     """Write the app's files into `app` (only when they are not already this version). Never touches data/, brain/models or ml/.venv."""
+    if (app / ".git").exists():  # a development checkout: run it as it is, never overwrite its files
+        return "dev"
     z = payload()
     if z is None:
         return "dev"
