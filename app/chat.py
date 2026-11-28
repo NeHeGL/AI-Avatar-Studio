@@ -40,7 +40,7 @@ SR_IN = 16000
 # Things Whisper "hears" in silence/noise.
 PHANTOMS = {
     "you", "thank you", "thanks", "thank you.", "thanks for watching", "thank you for watching", "bye", "bye.",
-    "okay", "ok", "oh", "uh", "um", "hmm", "mm", "mhm", "the", "so", "yeah", "i'm sorry", ".", "...",
+    "okay", "ok", "oh", "uh", "um", "hmm", "mm", "mmm", "mhm", "the", "so", "yeah", "i'm sorry", "bye-bye", ".", "...",
 }
 
 def _is_phantom(text: str, loud: bool = False, seconds: float = 0.0) -> bool:
@@ -53,9 +53,13 @@ def _is_phantom(text: str, loud: bool = False, seconds: float = 0.0) -> bool:
         return True
     if seconds > 1.0 and len(re.findall(r"[a-z']+", text.lower())) / seconds > 5.5:
         return True  # nobody speaks that fast: the listening model is looping ("you you you you...")
+    parts = [norm(x) for x in re.split(r"[.!?]+", text) if norm(x)]
+    if parts and all(x in stock for x in parts):
+        return True  # only stock phrases, however loud ("Thank you. Thank you. Bye-bye.")
+    if len(parts) >= 4 and len(set(parts)) == 1 and len(parts[0].split()) == 1:
+        return True  # one word said over and over, however loud ("Nice. Nice. Nice. Nice.")
     if loud:
         return False
-    parts = [norm(x) for x in re.split(r"[.!?]+", text) if norm(x)]
     if len(parts) >= 3 and len(set(parts)) <= max(1, len(parts) // 4):  # one phrase repeated
         return True
     words = re.findall(r"[a-z']+", text.lower())
@@ -98,17 +102,6 @@ TOKENS_PER_SEC = 12  # the voice model's codec: a take is capped by its length s
 _state = {"ears": None, "tts": None, "voice_key": None, "loading": False}
 _sessions: dict[str, "Session"] = {}
 _owner = {"token": None}  # only the newest chat window may talk
-_current_turn = {"cancel": None}  # the hang-up flag of the reply being made right now
-
-
-def cancel_current(token: str | None) -> bool:
-    """You spoke over the reply (or carried on before it answered): stop making it, now. Called by the page the moment it happens, because
-    the server cannot rely on noticing the closed connection while it is busy streaming."""
-    ev = _current_turn["cancel"]
-    if token == _owner["token"] and ev is not None:
-        ev.set()
-        return True
-    return False
 _log = lambda *a: print("[chat]", *a, flush=True)  # noqa: E731
 
 
@@ -223,7 +216,10 @@ def _models():
         t0 = time.time()
         _fetch("voice", QWEN_REPO, ["*.json", "*.txt", "*.safetensors"])
         _prog["voice"]["state"] = "setup"
-        _state["tts"] = Qwen3TTSModel.from_pretrained(QWEN_REPO, device_map="cuda:0", dtype=torch.bfloat16)
+        from app.weights import transformers_mapped
+
+        with transformers_mapped():  # weights go straight from the file to the card: the usual load briefly needs +3.7 GB of RAM
+            _state["tts"] = Qwen3TTSModel.from_pretrained(QWEN_REPO, device_map="cuda:0", dtype=torch.bfloat16)
         _allow_voice_cancel(_state["tts"])
         _warm_voice(_state["tts"])
         _log(f"voice model ready in {time.time() - t0:.1f}s")
@@ -343,8 +339,9 @@ def _use_voice(key: str, ref_wav: Path) -> None:
         x, sr = _load_any_audio(ref_wav)
         mp = _median_pitch(np.asarray(x, dtype=np.float32), sr)
         # the pitch a take of this person may have when nothing else is set: the voice model now and then drifts to a generic voice (a take
-        # at 269 Hz for someone who speaks at 219 Hz was "not her voice at all"), and such a take is made again
-        _state["auto_pitch"] = [mp * 0.78, mp * 1.22] if mp else None
+        # at 269 Hz for someone who speaks at 219 Hz was "not her voice at all"; one at 160 Hz for someone at 202 Hz "sounded like a dude"),
+        # and such a take is made again. +-15%: 95% of her real takes fell inside it (77 measured), the off ones did not.
+        _state["auto_pitch"] = [mp * 0.85, mp * 1.15] if mp else None
 
 
 def _alternating(history: list[dict]) -> list[dict]:
@@ -554,12 +551,14 @@ def _extra_system_instructions() -> str:
     return ""
 
 
+# Kept short on purpose: the cloned voice takes longer to make than to play, so every extra sentence is more waiting before the other
+# person can talk again. The levels still differ, so a quiet person stays quieter than a chatty one.
 _CHATTY_RULE = {
-    1: "one short sentence, two at most. You do not volunteer much.",
-    2: "one or two short sentences.",
-    3: "one to three short, natural sentences.",
-    4: "two to four sentences. You elaborate, wander off on tangents and ask follow-ups.",
-    5: "three to five sentences. You are very chatty and love to talk; you keep the conversation going.",
+    1: "one short sentence. You do not volunteer much.",
+    2: "one short sentence, two at most.",
+    3: "one or two short, natural sentences.",
+    4: "two short sentences, three at most. You like to elaborate and ask follow-ups.",
+    5: "two or three sentences. You are very chatty and love to talk; you keep the conversation going.",
 }
 
 
@@ -651,6 +650,9 @@ def _build_system(display_name: str, notes: str, brief: dict | None = None, lear
     length = _CHATTY_RULE.get(int(brief.get("chattiness", 3) or 3), _CHATTY_RULE[3])
     spoken = (
         f"You are in a spoken conversation: {length} "
+        "The one exception: when they ask you to perform something (a rap, a poem, a song, a joke, a short story), do it at once instead "
+        "of talking about doing it: up to eight short lines, each line its own sentence. Your voice cannot carry a tune, so you sing by "
+        "saying the lyrics with rhythm, like spoken word; never refuse, and never say you are getting ready instead of doing it. "
         "No lists, no markdown, no emojis, no stage directions, no parenthetical notes. "
         "Talk the way people talk out loud: short, simple sentences of about 6 to 14 words, one idea each, with a comma wherever you would pause "
         "for breath. Never write a long sentence with several clauses strung together. "
@@ -678,7 +680,7 @@ def _build_system(display_name: str, notes: str, brief: dict | None = None, lear
             f"You are {display_name}, speaking out loud in the first person, as an avatar: you appear on their screen as a face, with a voice. "
             "Only if that name is clearly a well-known fictional character or public figure should you speak AS that "
             "character and freely use everything you know about their story, world, films, shows, games, friends and enemies. "
-            "You are in a spoken conversation, so answer in one to three short, natural sentences, with the personality "
+            "You are in a spoken conversation, so answer in one or two short, natural sentences, with the personality "
             "and manner of speaking you would expect."
         )
     grounding = (
@@ -824,6 +826,8 @@ class Session:
         self.learn_pending: list[tuple[str, str]] = []  # (what the avatar had said, what the person answered), not yet read for facts
         self.learn_retries = 0
         self.curious: list[str] = []  # follow-up questions it wants to ask when there is a natural moment (see _nudge_prompt)
+        self.cut_said: list[str] = []  # the sentences handed over for a reply that was stopped early (see turn_stream's `played`)
+        self.turn_lock = threading.Lock()  # one reply at a time (see turn_stream)
         entered = notes
         try:
             from app.storage import get_working_profile
@@ -1003,7 +1007,7 @@ def _warm_voice(tts) -> None:
 
 
 class _Cancelled(Exception):
-    """The reply this voice was being made for was cut off (you spoke over it): stop, nobody is listening to it."""
+    """The reply this voice was being made for was cut off (you said something new, or closed the chat): stop, nobody is listening to it."""
 
 
 _voice_cancel: dict = {"ev": None}  # the hang-up flag of the reply whose voice is being made right now
@@ -1205,7 +1209,7 @@ def _intro_prompt(display: str, first_ever: bool = True) -> str:
     return (
         f"({when} Introduce yourself in your own words: you are {display}'s talking avatar, "
         f"a face and voice living on their computer, and you can chat with them out loud. Tone for today: {random.choice(INTRO_ANGLES)}. "
-        "Make it fresh, not a stock greeting, and never the same twice. Two or three short sentences. Do not mention this note.)"
+        "Make it fresh, not a stock greeting, and never the same twice. One or two short sentences. Do not mention this note.)"
     )
 
 
@@ -1246,8 +1250,40 @@ def _nudge_prompt(n: int, canonical_name: str = "", display: str = "", curious: 
     return line + " " + _topics.pick() if int(n) <= 4 else line
 
 
-def turn_stream(canonical_name: str, audio_b64: str | None, text: str | None, token: str | None = None, nudge: int | None = None,
-                cancel: "threading.Event | None" = None, prefix: str | None = None):
+def _not_words(sess, text: str, x: np.ndarray) -> str:
+    """Why what Whisper heard is not something the person said ("noise" or "echo"), or "" when it is."""
+    if _is_phantom(text, loud=float(np.sqrt((x ** 2).mean())) >= 0.03 and len(x) >= SR_IN * 1.0, seconds=len(x) / SR_IN):
+        return "noise"
+    if _is_echo(sess, text):
+        _log(f"ignored an echo of the avatar's own voice: {text!r}")
+        return "echo"
+    return ""
+
+
+def hear_now(canonical_name: str, audio_b64: str) -> dict:
+    """What the person said, heard at once (it does not wait behind the voice, like the live words), so it shows in the conversation
+    straight away and an older reply can be dropped for it. {"text": ...} or {"ignored": reason}."""
+    import soundfile as sf
+
+    sess, ears = _sessions.get(canonical_name), _state.get("ears")
+    if sess is None or ears is None:
+        return {"ignored": "not ready"}
+    x, _sr = sf.read(io.BytesIO(base64.b64decode(audio_b64.split(",", 1)[-1])), dtype="float32", always_2d=True)
+    x = x.mean(axis=1)
+    if len(x) < SR_IN * 0.4 or float(np.sqrt((x ** 2).mean())) < 0.004:
+        return {"ignored": "too quiet"}
+    t0 = time.time()
+    with _partial_lock:
+        text = ears({"raw": x, "sampling_rate": SR_IN}, chunk_length_s=28, generate_kwargs={"language": "en", "task": "transcribe"})["text"].strip()
+    _log(f"heard {text!r} in {time.time() - t0:.2f}s")
+    reason = _not_words(sess, text, x)
+    return {"ignored": reason} if reason else {"text": text}
+
+
+def turn_stream(canonical_name: str, text: str | None, token: str | None = None, nudge: int | None = None,
+                cancel: "threading.Event | None" = None, played: int | None = None):
+    """One reply. Replies of a conversation run strictly one after another: a new one waits until the one it replaces has finished
+    putting what it said into the history (a fraction of a second once it is stopped), so the two never edit the history at once."""
     if token != _owner["token"]:
         yield _ev(type="superseded")
         return
@@ -1255,42 +1291,42 @@ def turn_stream(canonical_name: str, audio_b64: str | None, text: str | None, to
     if sess is None:
         yield _ev(type="error", message="Chat not started for this profile.")
         return
+    got = sess.turn_lock.acquire(timeout=30)
+    if not got:
+        _log("the previous reply did not finish in time; going on")
+    try:
+        yield from _turn(sess, canonical_name, text, nudge, cancel, played)
+    finally:
+        if got:
+            sess.turn_lock.release()
+
+
+def _stopped(sess, said: list[str]) -> None:
+    """A reply was stopped (you said something newer, or closed the chat): keep what was handed to the page in the history, and remember
+    it, so the next turn can keep only the part you really heard (see `played`)."""
+    if said:
+        sess.history.append({"role": "assistant", "content": " ".join(said)})
+    sess.cut_said = list(said)
+    _log(f"reply stopped after {len(said)} chunk(s)")
+
+
+def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel: "threading.Event | None", played: int | None):
+    last = sess.history[-1] if sess.history else None
+    if sess.cut_said and played is not None and last and last["role"] == "assistant" and last["content"] == " ".join(sess.cut_said):
+        # the last reply was stopped early and the page played only `played` of the sentences it had been handed: keep just those, so the
+        # model does not think it said (or asked) something the person never heard; none heard means it said nothing
+        if played > 0:
+            last["content"] = " ".join(sess.cut_said[:played])
+        else:
+            sess.history.pop()
+    sess.cut_said = []
     sess.busy = True
     prev_avatar = ""  # what it had just said before this turn, so a short answer ("June fifth") can be understood
     said: list[str] = []  # what has been handed to the page so far (tagged)
-    cancel = cancel or threading.Event()  # set when the page hangs up (you spoke over the reply): no more voice or video is made for it
-    _current_turn["cancel"] = cancel
+    cancel = cancel or threading.Event()  # set when the page hangs up (you said something new, or closed the chat): no more voice or video is made for it
     try:
         if nudge:
-            text, audio_b64 = None, None
-        if audio_b64:
-            import soundfile as sf
-
-            raw = base64.b64decode(audio_b64.split(",", 1)[-1])
-            x, sr = sf.read(io.BytesIO(raw), dtype="float32", always_2d=True)
-            x = x.mean(axis=1)
-            if len(x) < SR_IN * 0.4 or float(np.sqrt((x ** 2).mean())) < 0.004:
-                yield _ev(type="ignored", reason="too quiet")
-                yield _ev(type="done")
-                return
-            t0 = time.time()
-            with _lock:
-                ears = _state["ears"]
-                # chunk_length_s: recordings longer than Whisper's 30 s window are read in pieces instead of failing
-                text = ears({"raw": x, "sampling_rate": SR_IN}, chunk_length_s=28,
-                            generate_kwargs={"language": "en", "task": "transcribe"})["text"].strip()
-            _log(f"heard {text!r} in {time.time() - t0:.2f}s")
-            if _is_phantom(text, loud=float(np.sqrt((x ** 2).mean())) >= 0.03 and len(x) >= SR_IN * 1.0, seconds=len(x) / SR_IN):
-                yield _ev(type="ignored", reason="noise", text=text)
-                yield _ev(type="done")
-                return
-            if _is_echo(sess, text):
-                _log(f"ignored an echo of the avatar's own voice: {text!r}")
-                yield _ev(type="ignored", reason="echo", text=text)
-                yield _ev(type="done")
-                return
-        if prefix and audio_b64 and text:
-            text = f"{prefix.strip()} {text}".strip()  # what was typed, then what was said after it: one message
+            text = None
         if not text and not nudge:
             yield _ev(type="done")
             return
@@ -1299,11 +1335,11 @@ def turn_stream(canonical_name: str, audio_b64: str | None, text: str | None, to
             ask_now = sess.curious.pop(0) if sess.curious and nudge != GREETING_NUDGE else ""  # something it is curious about goes first
             llm_history = sess.history + [{"role": "user", "content": _nudge_prompt(nudge, canonical_name, sess.name, ask_now)}]
         else:
-            yield _ev(type="heard", text=text)
+            _log(f"answering {text!r}")
             if sess.history and sess.history[-1]["role"] == "assistant":
                 prev_avatar = _TAG.sub("", sess.history[-1]["content"]).strip()
             if sess.history and sess.history[-1]["role"] == "user":
-                sess.history.pop()  # an earlier turn was cancelled before it was answered; this one repeats it plus more
+                sess.history.pop()  # the reply to it was dropped before it said anything: this message repeats it, plus what was added
             sess.history.append({"role": "user", "content": text})
             llm_history = sess.history
         query = f"{text or ''} {prev_avatar}" if text else " ".join(m["content"] for m in sess.history[-2:] if m["role"] == "user")
@@ -1349,9 +1385,7 @@ def turn_stream(canonical_name: str, audio_b64: str | None, text: str | None, to
                 item = jobs.get(timeout=0.15)
             except queue.Empty:
                 if cancel.is_set():  # you hung up while the next part was still being made: stop waiting for it
-                    if said:
-                        sess.history.append({"role": "assistant", "content": " ".join(said)})
-                    _log(f"reply cut off by the person after {len(said)} chunk(s)")
+                    _stopped(sess, said)
                     return
                 continue
             if item is None:
@@ -1381,12 +1415,10 @@ def turn_stream(canonical_name: str, audio_b64: str | None, text: str | None, to
             _schedule_learning(sess, prev_avatar, text)
         yield _ev(type="done")
     except GeneratorExit:
-        # the page hung up: you spoke over the reply. Stop making voice and video for it, and keep what was actually handed over in the
+        # the page hung up (you said something new, or closed the chat). Stop making voice and video for it, and keep what was actually handed over in the
         # history, so the next answer knows where the conversation got to.
         cancel.set()
-        if said:
-            sess.history.append({"role": "assistant", "content": " ".join(said)})
-            _log(f"reply cut off by the person after {len(said)} chunk(s)")
+        _stopped(sess, said)
         if text and not nudge:
             _schedule_learning(sess, prev_avatar, text)
         raise

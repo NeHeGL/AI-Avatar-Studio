@@ -87,10 +87,23 @@ def _make_job():
     if os.name != "nt":
         return None
     k32 = ctypes.windll.kernel32
+    k32.CreateJobObjectW.restype = wintypes.HANDLE
+    k32.GetCurrentProcess.restype = wintypes.HANDLE
     job = k32.CreateJobObjectW(None, None)
     info = _EXT()
     info.Basic.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-    k32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))
+    # To test a PC with little RAM on a bigger one: AVATAR_RAM_CAP_GB=10 lets the app and its helpers use 10 GB of RAM together, and an
+    # allocation past that fails. Windows also counts graphics memory the programs use as theirs, so the card's size is added on top.
+    cap = os.environ.get("AVATAR_RAM_CAP_GB", "").strip()
+    if cap:
+        from app import hardware
+
+        info.Basic.LimitFlags |= 0x200  # JOB_OBJECT_LIMIT_JOB_MEMORY
+        info.JobMemoryLimit = int((float(cap) + hardware.vram_gb()) * 2**30)
+    k32.SetInformationJobObject(wintypes.HANDLE(job), 9, ctypes.byref(info), ctypes.sizeof(info))
+    if cap:  # the app itself (this process) counts too
+        k32.AssignProcessToJobObject(wintypes.HANDLE(job), k32.GetCurrentProcess())
+        print(f"RAM cap: {cap} GB for the app and its helpers (plus {hardware.vram_gb():.0f} GB of graphics memory)")
     return job
 
 

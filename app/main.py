@@ -329,11 +329,10 @@ class ChatStartBody(BaseModel):
 
 class ChatTurnBody(BaseModel):
     canonical_name: str
-    audio_base64: str | None = None
-    text: str | None = None
+    text: str | None = None  # your words (heard first by /api/chat/hear, or typed)
     token: str | None = None
     nudge: int | None = None  # 1..4: the model speaks up because the room went quiet
-    prefix: str | None = None  # typed words that this recording continues (you typed, then started talking before the answer)
+    played: int | None = None  # the previous reply was dropped: how many of its sentences the page really played (0: none)
 
 
 class PrepareBody(BaseModel):
@@ -390,16 +389,6 @@ def api_chat_start(body: ChatStartBody) -> dict:
     return chat.start(body.canonical_name)
 
 
-class ChatCancelBody(BaseModel):
-    token: str | None = None
-
-
-@app.post("/api/chat/cancel")
-def api_chat_cancel(body: ChatCancelBody) -> dict:
-    """The page tells us you spoke over the reply: stop making the rest of it at once."""
-    return {"cancelled": chat.cancel_current(body.token)}
-
-
 class ChatPartialBody(BaseModel):
     audio_base64: str
 
@@ -413,17 +402,39 @@ def api_chat_partial(body: ChatPartialBody) -> dict:
         return {"text": ""}
 
 
+class ChatHearBody(BaseModel):
+    canonical_name: str
+    audio_base64: str
+
+
+@app.post("/api/chat/hear")
+def api_chat_hear(body: ChatHearBody) -> dict:
+    """What you said, heard at once (it never waits behind the voice): {"text": ...}, or {"ignored": reason} for noise or its own echo."""
+    return chat.hear_now(body.canonical_name, body.audio_base64)
+
+
+def _close_reply(gen) -> None:
+    """Finish a reply whose page hung up NOW, so it puts what it said into the history before the next reply starts (left alone, it
+    would wait until Python happened to clean it up). It may be in the middle of a step on another thread: then try again shortly."""
+    for _ in range(600):
+        try:
+            gen.close()
+            return
+        except ValueError:  # "generator already executing"
+            time.sleep(0.05)
+
+
 @app.post("/api/chat/turn")
 async def api_chat_turn(body: ChatTurnBody, request: Request) -> StreamingResponse:
-    """NDJSON stream: heard -> say (one per sentence, with WAV audio) -> done.
-    The connection is watched all the time: when the page hangs up (you spoke over the reply) the reply is cut off at once, so no more
-    voice or video is made for it and the next question does not have to wait behind it."""
+    """NDJSON stream: say (one per sentence, with WAV audio) -> done.
+    The connection is watched all the time: when the page hangs up (you said something newer, or closed the chat) the reply is stopped at once, so no more
+    voice or video is made for it."""
     import asyncio
 
     from starlette.concurrency import iterate_in_threadpool
 
     cancel = threading.Event()
-    gen = chat.turn_stream(body.canonical_name, body.audio_base64, body.text, body.token, body.nudge, cancel, body.prefix)
+    gen = chat.turn_stream(body.canonical_name, body.text, body.token, body.nudge, cancel, body.played)
 
     async def stream():
         async def watch() -> None:
@@ -440,6 +451,7 @@ async def api_chat_turn(body: ChatTurnBody, request: Request) -> StreamingRespon
         finally:
             watcher.cancel()
             cancel.set()
+            threading.Thread(target=_close_reply, args=(gen,), daemon=True).start()
 
     return StreamingResponse(stream(), media_type="application/x-ndjson")
 

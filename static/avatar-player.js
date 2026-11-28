@@ -1,5 +1,5 @@
-import { createVoiceChat } from "/static/voice-chat.js?v=49";
-import { loadAvatarFace } from "/static/avatar-face.js?v=43";
+import { createVoiceChat } from "/static/voice-chat.js?v=56";
+import { loadAvatarFace } from "/static/avatar-face.js?v=45";
 
 /**
  * The chat avatar: the person's photo with its waiting animations and lip-sync reply videos, plus the voice chat.
@@ -76,7 +76,7 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
   });
 
   /** Play one spoken sentence: a video of the person saying it when there is one, otherwise just the voice. */
-  let clipGen = 0; // bumped when you talk over the reply: sentences still waiting their turn are dropped
+  let clipGen = 0; // bumped when you say something newer: sentences still waiting their turn are never played
   async function playClip(blob, videoUrl = "", onSpeak = null) {
     if (destroyed) return;
     const gen = clipGen;
@@ -212,7 +212,7 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
           meterBar.style.width = `${Math.min(100, v * 600)}%`;
           meterThr.style.left = `${Math.min(100, thr * 600)}%`;
         },
-        onBargeIn: () => {
+        onSkip: () => {
           clipGen++;
           avatarFace?.cancelPending();
         },

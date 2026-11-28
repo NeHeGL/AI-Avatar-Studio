@@ -50,6 +50,23 @@ EASE_FRAMES = 16    # the last 0.64 s blend onto the rest frame (a shorter blend
 EASE_IN_FRAMES = 14  # the first 0.56 s blend from the rest frame into the talking
 TMP = ROOT / "data" / "tmp_render"
 
+sys.path.append(str(ROOT))  # for app.weights (same Python environment)
+from app.weights import bf16_copy, load_diffusers_mapped
+from flash_head.src.modules.flash_head_model import WanModelAudioProject
+
+
+def _from_mapped_bf16(cls, model_dir, **_kw):
+    """FlashHead ships its 1.3B model as a 6.1 GB float32 file, read whole into RAM and then cast to bf16 on the card. Instead: a
+    one-time bf16 copy next to it (3 GB, identical to that cast), mapped read-only, so loading costs almost no RAM."""
+    src = Path(model_dir) / "diffusion_pytorch_model.safetensors"
+    dst = src.with_suffix(".bf16.safetensors")
+    if not dst.exists():
+        print("making the bf16 copy of the video model (first start only)...", flush=True)
+    return load_diffusers_mapped(cls, Path(model_dir), bf16_copy(src, dst))
+
+
+WanModelAudioProject.from_pretrained = classmethod(_from_mapped_bf16)
+
 print("loading FlashHead-Lite...", flush=True)
 _t = time.time()
 PIPE = get_pipeline(world_size=1, ckpt_dir=CKPT, model_type="lite", wav2vec_dir=W2V)

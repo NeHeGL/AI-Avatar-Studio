@@ -284,7 +284,7 @@ export async function loadAvatarFace(stageEl, profile, opts = {}) {
   let current = null; // promise of the running reply
 
   /** Common run-loop: show a video, play a voice, resolve shortly after the voice ends. The last frame stays up. */
-  let runGen = 0; // bumped when you talk over a reply: a sentence that has not started yet is never started
+  let runGen = 0; // bumped when you say something newer: a sentence that has not started yet is never started
   function cancelPending() {
     runGen++;
   }
@@ -361,7 +361,7 @@ export async function loadAvatarFace(stageEl, profile, opts = {}) {
             .finally(() => onStart?.(voice.duration)),
         )
         .catch((e) => {
-          if (e?.name === "CancelledError") return finish(true); // you spoke: this sentence is dropped without being played
+          if (e?.name === "CancelledError") return finish(true); // you said something newer: this sentence is never played
           note(`The ${label} picture could not start (${e?.name || e}).`);
           finish(false);
         });

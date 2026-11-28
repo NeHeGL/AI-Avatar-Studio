@@ -1,6 +1,6 @@
 /**
- * Hands-free microphone conversation: mic (echo-cancelled) -> simple voice-activity detection -> 16 kHz WAV ->
- * server (/api/chat/turn) -> streamed sentences of reply audio, played one after another.
+ * Hands-free microphone conversation: mic (echo-cancelled) -> simple voice-activity detection -> 16 kHz WAV -> heard (/api/chat/hear)
+ * -> your unanswered line -> reply (/api/chat/turn) -> streamed sentences of reply audio, played one after another.
  */
 
 function encodeWav16k(chunks, inRate) {
@@ -70,14 +70,19 @@ export function createVoiceChat(o) {
   let busy = false; // avatar is thinking or talking
   let introPending = true; // the opening introduction has not finished yet: it always comes first, so what you say before it is answered after it
   // Half-duplex: the avatar's own voice reaches the microphone as loudly as yours (and your avatar sounds like you), so nothing can tell them
-  // apart. The microphone is therefore ignored completely from the moment it has something to say until a moment after it finishes. While it is
-  // still THINKING, it listens: carry on talking and your parts are joined into one question.
-  let turnSeq = 0; // numbers the turns; sentences of a turn that was cut off are never played
+  // apart. The microphone is therefore ignored completely while its voice plays and a moment after. The rest of the time it listens.
+  //
+  // What you say is heard first (noise, music and its own echo are dropped and change nothing), then added to your UNANSWERED LINE: one
+  // line in the conversation holding everything you have said or typed that it has not started to answer. It always answers the whole
+  // line, and always the latest one. Once it has thought of something it always says it: if you add words while it is thinking, it says
+  // the first sentence of that reply, then skips the rest and answers what you added; if it is already speaking, it finishes the sentence
+  // it is on. The opening introduction is the one thing that always runs whole.
   let noticeUntil = 0; // a message ("I did not catch that") stays on screen until then
   let noticePending = false;
   let voiceOutUntil = 0; // while (and just after) the avatar's own voice is playing, the microphone is ignored
   let voiceOut = false;
-  let pending = []; // what you said while the avatar was busy, as recorded chunks, sent as one turn when it is done
+  let openLine = ""; // your unanswered line
+  let lineShown = false; // it has a row in the conversation already: more words replace that row
   let muted = false;
   let stopped = false;
   let resumeAt = 0;
@@ -99,27 +104,52 @@ export function createVoiceChat(o) {
   let nudgeTimer = 0;
   let lastLoudAt = 0; // any sound above the room noise: it does not start talking on its own while you may be about to speak
   function maybeNudge() {
-    if (stopped || busy || introPending || muted || speaking || loud > 0 || performance.now() - lastLoudAt < 6000 || nudges >= quietGaps.length) return;
+    if (stopped || busy || introPending || muted || speaking || loud > 0 || openLine || performance.now() - lastLoudAt < 6000 || nudges >= quietGaps.length) return;
     if (performance.now() - lastActive < quietGaps[nudges] * 1000 * (0.75 + Math.random() * 0.5)) return;
     nudges += 1;
     void runTurn({ nudge: nudges });
   }
 
-  // While it is still THINKING (nothing spoken yet) you can carry on talking: the reply in progress is dropped and your
-  // two parts are sent together as one question.
-  let turnAudio = null; // the recorded chunks of the turn being answered (null for typed / self-started turns)
   let replyStarted = false;
   let turnGreeting = false; // the reply being worked on is the opening introduction
-  let turnNudge = false; // the reply being worked on is one it started by itself (a greeting or speaking up), not an answer to you
-  let turnCtl = null;
-  let mergePrev = null;
-  let mergeText = null; // a typed message that was still being answered when you started talking: the speech is added to it
-  let turnText = ""; // the typed text of the turn being answered
-  let heardShown = false; // this turn's "You: ..." line is already on screen
-  let replacePrev = false; // the next "You: ..." line replaces the previous one (its turn was dropped and merged)
-  async function post(body, onEvent, myTurn) {
+  let turnLine = null; // the line of yours the reply being made answers (null when it speaks up on its own)
+  let turnCtl = null; // aborting it tells the server to stop making the rest of the reply
+  let skipped = false; // you said something newer: what it has not started saying of this reply is never played
+  let skipAfterFirst = false; // you added words while it was thinking: it says the first sentence of this reply, then skips the rest
+  let playedInTurn = 0; // sentences of this reply that have been played
+
+  /** More of what you said or typed: added to your unanswered line, then answered (see the top of this function). */
+  function addWords(text) {
+    nudges = 0;
+    lastActive = performance.now();
+    openLine = openLine ? `${openLine} ${text}` : text;
+    o.onLine("you", openLine, lineShown);
+    lineShown = true;
+    if (busy && !turnGreeting) {
+      if (playedInTurn > 0) skipRest(); // it is speaking: it finishes the sentence it is on
+      else skipAfterFirst = true; // still thinking: what it thought of is said (one sentence), not thrown away
+    }
+    answerLine();
+  }
+
+  /** The rest of the reply in progress is not played (the sentence being said finishes), and the server stops making it. */
+  function skipRest() {
+    skipped = true;
+    o.onSkip?.();
+    turnCtl?.abort();
+  }
+
+  /** Answer your unanswered line, if it is free to (otherwise this happens when the reply in progress or the introduction ends). */
+  function answerLine() {
+    if (stopped || busy || introPending || !openLine) return;
+    const played = skipped ? playedInTurn : null; // the server keeps only what you really heard of a dropped reply (none: it said nothing)
+    turnLine = openLine;
+    void runTurn(played === null ? { text: openLine } : { text: openLine, played });
+  }
+
+  async function post(body, onEvent) {
     const res = await fetch("/api/chat/turn", {
-      signal: turnCtl?.signal,
+      signal: turnCtl.signal,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ canonical_name: o.name, token: o.token, ...body }),
@@ -131,7 +161,13 @@ export function createVoiceChat(o) {
     // Play sentences in order while later ones are still being generated.
     let chain = Promise.resolve();
     for (;;) {
-      const { value, done } = await reader.read();
+      let value, done;
+      try {
+        ({ value, done } = await reader.read());
+      } catch (e) {
+        if (e?.name !== "AbortError") throw e;
+        break; // you said something newer: the sentence being said finishes below, the rest is skipped
+      }
       if (done) break;
       buf += dec.decode(value, { stream: true });
       let nl;
@@ -144,7 +180,7 @@ export function createVoiceChat(o) {
           replyStarted = true;
           const blob = b64ToBlob(ev.audio, "audio/wav");
           chain = chain.then(async () => {
-            if (stopped || myTurn !== turnSeq) return null; // you cut this reply off: nothing more of it is played
+            if (stopped || skipped) return null; // closed, or you said something newer: never played
             let voiceTimer = 0;
             const voiceDone = () => {
               clearTimeout(voiceTimer);
@@ -159,11 +195,27 @@ export function createVoiceChat(o) {
               return await o.playClip(blob, ev.video_url || "", (secs) => {
                 voiceOut = true;
                 lastState = "";
+                playedInTurn++;
+                // it is answering your line: what you say next starts a new one. Words you added while it was thinking were not part of
+                // what it is answering: they get their own line after this sentence, and are answered next.
+                let added = "";
+                if (turnLine !== null && openLine.startsWith(turnLine)) {
+                  added = openLine.slice(turnLine.length).trim();
+                  if (added) o.onLine("you", turnLine, true);
+                  openLine = added;
+                  lineShown = false;
+                  turnLine = null;
+                }
                 o.onSpeak?.(ev.text, secs);
+                if (added) {
+                  o.onLine("you", added);
+                  lineShown = true;
+                }
                 if (Number.isFinite(secs) && secs > 0) voiceTimer = setTimeout(voiceDone, secs * 1000 + 150);
               });
             } finally {
               voiceDone();
+              if (skipAfterFirst && !skipped) skipRest(); // it has said its first sentence: now your newer words
             }
           });
         } else {
@@ -174,59 +226,29 @@ export function createVoiceChat(o) {
     await chain;
   }
 
-  let currentTurn = Promise.resolve();
   function runTurn(body, retried = false) {
-    currentTurn = runTurnInner(body, retried);
-    return currentTurn;
+    return runTurnInner(body, retried);
   }
   async function runTurnInner(body, retried = false) {
-    let engaged = Boolean(body.text); // something typed counts; heard speech counts once it has been accepted (see below)
-    if (engaged) nudges = 0;
     busy = true;
     replyStarted = false;
-    turnNudge = Boolean(body.nudge);
-    turnText = body.text || "";
-    turnGreeting = body.nudge === 9; // the introduction: nothing you do may cut it off
-    heardShown = false;
+    turnGreeting = body.nudge === 9; // the introduction
+    if (body.nudge) turnLine = null;
     turnCtl = new AbortController();
-    const myTurn = ++turnSeq;
-    let aborted = false;
+    skipped = false;
+    skipAfterFirst = false;
+    playedInTurn = 0;
     o.onStatus("Thinking…");
     let failed = "";
     try {
       await post(body, (ev) => {
         if (ev.type === "superseded") superseded = true;
-        if (ev.type === "heard") {
-          engaged = true;
-          nudges = 0; // you really said something
-          heardShown = true;
-          o.onLine("you", ev.text, replacePrev); // a merged turn replaces the line of the part that was dropped
-          replacePrev = false;
-        }
         if (ev.type === "error") failed = ev.message;
-        if (ev.type === "ignored") {
-          // heard something but not words (or too quiet): say so, instead of silently waiting
-          if (ev.reason !== "echo") { // its own voice coming back is dropped quietly
-            o.onStatus(ev.reason === "too quiet" ? "I could not hear that. A little louder, please?" : "I did not catch that. Could you say it again?");
-            noticeUntil = performance.now() + 3000;
-            noticePending = true;
-          }
-        }
-      }, myTurn);
+      });
     } catch (e) {
-      if (e?.name === "AbortError") aborted = true;
-      else failed = e.message || String(e);
+      if (e?.name !== "AbortError") failed = e.message || String(e); // aborted before the reply began to stream: nothing was said
     }
-    turnAudio = null;
     turnCtl = null;
-    if (!aborted) replacePrev = false; // a merged turn that never produced a line (heard as noise) must not make the NEXT line erase an unrelated one
-    if (aborted) {
-      const cutOff = myTurn !== turnSeq; // you spoke over the reply: your earlier line stays, this is a new thing
-      if (heardShown && !cutOff) replacePrev = true;
-      busy = false;
-      resumeAt = 0;
-      return; // you kept talking: the new recording carries both parts (or is the next turn)
-    }
     if (superseded) {
       api.stop();
       o.onSuperseded?.();
@@ -240,18 +262,43 @@ export function createVoiceChat(o) {
       o.onStatus(`Problem: ${failed}`);
       noticeUntil = performance.now() + 5000; // keep the message on screen instead of replacing it at once with "Your turn"
       noticePending = true;
+      if (openLine === turnLine) {
+        openLine = ""; // not tried again and again: say it again (or type it) to retry
+        lineShown = false;
+      }
     }
     resumeAt = performance.now() + 400; // let the room go quiet before listening again
     busy = false;
-    if (engaged || body.nudge) lastActive = performance.now(); // room noise that was ignored does not restart the silence clock
-    if (pending.length && !failed && !stopped && !muted) {
-      const got = pending;
-      pending = [];
-      sendHeard(got); // you kept talking while it was busy: answer that now
-      return;
-    }
-    pending = [];
+    if (body.nudge) lastActive = performance.now();
+    answerLine(); // you said something newer while it was busy: answer that now
     lastState = ""; // report the new state on the next audio tick
+  }
+
+  /** What the microphone recorded: heard first (in order, one recording at a time), and added to your line if it was words. */
+  let hearing = Promise.resolve();
+  function hear(got) {
+    hearing = hearing.then(async () => {
+      try {
+        const b64 = await blobToBase64(encodeWav16k(got, ctx.sampleRate));
+        const r = await fetch("/api/chat/hear", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ canonical_name: o.name, audio_base64: b64 }),
+        });
+        const j = await r.json();
+        if (stopped) return;
+        if (j.text) {
+          addWords(j.text);
+        } else if (!busy && j.ignored && j.ignored !== "echo") {
+          // heard something but not words (or too quiet): say so, instead of silently waiting (its own echo is dropped quietly)
+          o.onStatus(j.ignored === "too quiet" ? "I could not hear that. A little louder, please?" : "I did not catch that. Could you say it again?");
+          noticeUntil = performance.now() + 3000;
+          noticePending = true;
+        }
+      } catch {
+        /* not heard: nothing changes */
+      }
+    });
   }
 
   // Live words: while you talk, the speech so far is transcribed locally about once a second and shown as you go.
@@ -282,28 +329,6 @@ export function createVoiceChat(o) {
       });
   }
 
-  function sendHeard(got) {
-    if (mergeText) {
-      const typed = mergeText;
-      mergeText = null;
-      if (!got.length) {
-        void runTurn({ text: typed }); // that was only a click or cough: answer what was typed
-        return;
-      }
-      turnAudio = got;
-      blobToBase64(encodeWav16k(got, ctx.sampleRate)).then((b64) => runTurn({ audio_base64: b64, prefix: typed }));
-      return;
-    }
-    if (mergePrev) {
-      const secs = [...mergePrev, ...got].reduce((n, c) => n + c.length, 0) / ctx.sampleRate;
-      if (secs < 24) got = [...mergePrev, ...got]; // two parts of one question, as long as the whole fits what the ears can take
-      mergePrev = null;
-    }
-    turnAudio = got;
-    const wav = encodeWav16k(got, ctx.sampleRate);
-    blobToBase64(wav).then((b64) => runTurn({ audio_base64: b64 }));
-  }
-
   // While the avatar is talking or playing a clip the mic records nothing and typing is blocked; while it thinks, the mic listens.
   let lastState = "";
   function reportState() {
@@ -316,11 +341,6 @@ export function createVoiceChat(o) {
     o.onState?.({ listening: st === "listen" || st === "think", canType: st !== "speak" });
     if (st === "think") o.onStatus("Thinking…");
     else if (st === "listen" && now >= noticeUntil) o.onStatus("🎤 Your turn — I'm listening");
-  }
-
-  /** Tell the server to stop making the rest of the reply right now (it cannot rely on noticing the closed connection while it is busy). */
-  function cancelServerReply() {
-    fetch("/api/chat/cancel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: o.token }) }).catch(() => {});
   }
 
   function startSpeaking() {
@@ -376,26 +396,7 @@ export function createVoiceChat(o) {
       if (preroll.length > 24) preroll.shift(); // ~1 s kept from before the trigger so the start of a sentence is not clipped
       loud = rms > threshold ? loud + 1 : 0;
       if (rms > threshold) lastLoudAt = performance.now();
-      if (loud >= 2) {
-        if (busy && !turnGreeting && replyStarted) {
-          // It is between two sentences of its reply (or waiting to begin the next): talking now stops the rest of the reply, and you are
-          // answered next. (While its voice is actually playing the microphone is deaf, so this only happens in the gaps.)
-          if (loud < 4) return; // a click or a bump is not you
-          turnSeq++; // sentences already on their way are never played
-          o.onBargeIn?.();
-          cancelServerReply();
-          turnCtl?.abort();
-        } else if (busy && !turnGreeting && (turnAudio || turnNudge || turnText) && !replyStarted) {
-          if (loud < 4) return; // a click or a bump is not you
-          // still thinking, nothing said yet: drop that reply. If it was an answer to you, both parts go together; if it was something it
-          // started by itself (a greeting, speaking up), you are simply answered now instead of after all of it
-          if (turnAudio) mergePrev = turnAudio;
-          else if (turnText) mergeText = turnText;
-          cancelServerReply();
-          turnCtl?.abort();
-        }
-        startSpeaking();
-      }
+      if (loud >= 2) startSpeaking(); // while it is busy this is recorded too, and answered when it has finished (see hear)
       return;
     }
     chunks.push(new Float32Array(x));
@@ -410,7 +411,6 @@ export function createVoiceChat(o) {
       chunks = [];
       preroll = [];
       loud = 0;
-      if (mergePrev || mergeText) sendHeard([]);
       return;
     }
     // Show what it hears only when the sound is clearly louder than the room (your voice close to the microphone), so background
@@ -428,7 +428,6 @@ export function createVoiceChat(o) {
       chunks = [];
       preroll = [];
       loud = 0;
-      if (mergePrev || mergeText) sendHeard([]);
       return;
     }
     // The end of what you said: a short remark ends after a short pause (so it is answered while it is still a short sentence), a long
@@ -446,18 +445,10 @@ export function createVoiceChat(o) {
       preroll = [];
       loud = 0;
       if (speechMs - quietMs < 350) {
-        if (mergePrev || mergeText) {
-          sendHeard([]); // that was only a click or cough: answer the part that was dropped
-          return;
-        }
         if (!busy) o.onStatus("Listening… just talk.");
         return; // a click or cough
       }
-      if (busy || introPending) {
-        pending.push(...got); // keep it; answered right after the current reply (or the introduction)
-        return;
-      }
-      sendHeard(got);
+      hear(got);
     }
   }
 
@@ -486,12 +477,7 @@ export function createVoiceChat(o) {
         await runTurn({ nudge: 9 });
       } finally {
         introPending = false;
-        // what you said while it was still getting ready is answered now (when the greeting turn ended it was held back for this)
-        if (pending.length && !busy && !stopped && !muted) {
-          const got = pending;
-          pending = [];
-          sendHeard(got);
-        }
+        answerLine(); // what you said or typed while it was still getting ready
       }
     },
     /** Restart the silence clock (after the greeting). */
@@ -499,18 +485,8 @@ export function createVoiceChat(o) {
       lastActive = performance.now();
       nudges = 0;
     },
-    sendText: async (text) => {
-      if (introPending) return; // the introduction comes first
-      if (voiceOut || performance.now() < voiceOutUntil || turnGreeting && busy) return; // its voice is playing: wait for your turn
-      if (busy) {
-        // it is thinking, or between two sentences: drop the rest of its reply and answer this now
-        turnSeq++;
-        o.onBargeIn?.();
-        cancelServerReply();
-        turnCtl?.abort();
-        await currentTurn;
-      }
-      return runTurn({ text });
+    sendText(text) {
+      addWords(text);
     },
     setMuted(m) {
       muted = m;

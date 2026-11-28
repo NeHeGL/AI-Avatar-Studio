@@ -1,17 +1,16 @@
-"""Build dist/AI-Avatar-Studio.exe (+ README.md). In GitHub Actions it also makes dist/AI-Avatar-Studio-<version>-windows-x64.zip, holding
-the .exe and README.md (the one file a GitHub release carries); local builds never make the zip.
+"""Build dist/AI-Avatar-Studio.exe. It never makes a zip: the GitHub "Release" workflow zips the .exe
+with README.md and app_image.jpg.
 
-  python build_standalone.py [version]        (or double-click "Build Standalone.bat")
+  python build_standalone.py [version]        (or double-click build.bat)
 
 The .exe is launcher.py packed with PyInstaller. Inside it: the app's own files (payload.zip) and the `uv` tool, which sets up Python 3.11 and the
 packages on first run. It holds none of your people, chats, voice samples or logs, and none of the large downloads (the Python packages, about
 3 GB of PyTorch, and the chat model, video engine and voice, about 22 GB): those are fetched when it is first run.
-The GitHub "Release" workflow runs this and attaches the zip to the release (the source code is the repository itself). Needs `uv` (https://docs.astral.sh/uv/) on the PATH.
+The GitHub "Release" workflow runs this through build.bat. Needs `uv` (https://docs.astral.sh/uv/) on the PATH.
 """
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -64,16 +63,8 @@ def main() -> int:
     ]
     if subprocess.run(cmd, cwd=ROOT).returncode != 0:
         return 1
-    shutil.copyfile(ROOT / "README.md", DIST / "README.md")
     exe = DIST / f"{NAME}.exe"
-    if os.environ.get("GITHUB_ACTIONS") != "true":  # the release zip is only made by the GitHub "Release" workflow
-        print(f"\nBuilt {exe} ({exe.stat().st_size / 1e6:.1f} MB). The release zip is built by the GitHub Release workflow, not locally.")
-        return 0
-    zip_path = DIST / f"{NAME}-{version}-windows-x64.zip"  # what the GitHub release carries: the .exe and the README, in one zip
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-        z.write(exe, exe.name)
-        z.write(DIST / "README.md", "README.md")
-    print(f"\nBuilt {zip_path} ({zip_path.stat().st_size / 1e6:.1f} MB), holding {exe.name} ({exe.stat().st_size / 1e6:.1f} MB) and README.md")
+    print(f"\nBuilt {exe} ({exe.stat().st_size / 1e6:.1f} MB).")
     return 0
 
 
