@@ -57,6 +57,7 @@ def main() -> int:
     cmd = [
         uv, "tool", "run", "--python", "3.11", "pyinstaller", "--noconfirm", "--clean", "--onefile", "--console", "--name", NAME,
         "--distpath", str(DIST), "--workpath", str(BUILD / "pyinstaller"), "--specpath", str(BUILD),
+        "--icon", str(ROOT / "static" / "icons" / "app.ico"),
         "--add-data", f"{pay};.", "--add-binary", f"{uv};.", str(ROOT / "launcher.py"),
     ]
     if subprocess.run(cmd, cwd=ROOT).returncode != 0:
