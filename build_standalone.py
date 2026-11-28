@@ -1,4 +1,5 @@
-"""Build the release: dist/AI-Avatar-Studio-<version>-windows-x64.zip, holding AI-Avatar-Studio.exe and README.md (the one file a GitHub release carries).
+"""Build dist/AI-Avatar-Studio.exe (+ README.md). In GitHub Actions it also makes dist/AI-Avatar-Studio-<version>-windows-x64.zip, holding
+the .exe and README.md (the one file a GitHub release carries); local builds never make the zip.
 
   python build_standalone.py [version]        (or double-click "Build Standalone.bat")
 
@@ -10,6 +11,7 @@ The GitHub "Release" workflow runs this and attaches the zip to the release (the
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -64,6 +66,9 @@ def main() -> int:
         return 1
     shutil.copyfile(ROOT / "README.md", DIST / "README.md")
     exe = DIST / f"{NAME}.exe"
+    if os.environ.get("GITHUB_ACTIONS") != "true":  # the release zip is only made by the GitHub "Release" workflow
+        print(f"\nBuilt {exe} ({exe.stat().st_size / 1e6:.1f} MB). The release zip is built by the GitHub Release workflow, not locally.")
+        return 0
     zip_path = DIST / f"{NAME}-{version}-windows-x64.zip"  # what the GitHub release carries: the .exe and the README, in one zip
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
         z.write(exe, exe.name)
