@@ -83,10 +83,11 @@ Put a chat-tuned `.gguf` file in `brain/models/` and name it `custom-<anything>.
 
 ## License
 
-Created by Jeff Molofee (NeHe) 2026  
-Free to use and modify
+Licensed under the **GNU General Public License v3.0** (GPL-3.0). Free to use and change; if you share a modified version, you must share its source under the same license. See [LICENSE](LICENSE).
 
-The models this program downloads (the chat model, the voice, speech recognition and the video engine) and the libraries it uses have their own licenses, which apply to them. They are not part of this repository.
+© 2026 Jeff Molofee
+
+The MediaPipe files in `static/vendor/mediapipe` are Google's (Apache-2.0) and keep their own license. The models this program downloads have their own licenses, which apply to them.
 
 ## About
 
