@@ -50,7 +50,7 @@ Windows may warn about an unknown publisher, because the program is not signed: 
 
 The source is this repository (**Code**, then **Download ZIP**, or `git clone`).
 
-Install Python 3.11 (tick "Add Python to PATH"), then double-click **Start AI Avatar Studio App.bat** (own window) or **Start AI Avatar Studio Web.bat** (browser tab). If anything is missing, the first launch runs **install.bat** for you. **Stop AI Avatar Studio.bat** closes everything. The server runs hidden, with no console window; its log is `data/_server.log`. **build.bat** builds `dist/AI-Avatar-Studio.exe` (it needs [uv](https://docs.astral.sh/uv/)). The GitHub **Release** workflow runs the same `build.bat`, then publishes `AI-Avatar-Studio-vX.Y.Z-windows-x64.zip` holding the program, `README.md` and `app_image.jpg`.
+Install Python 3.11 (tick "Add Python to PATH"), then double-click **Start AI Avatar Studio App.bat** (own window) or **Start AI Avatar Studio Web.bat** (browser tab). If anything is missing, the first launch runs **install.bat** for you. **Stop AI Avatar Studio.bat** closes everything. The server runs hidden, with no console window; its log is `data/_server.log`. **build.bat** builds `dist/AI-Avatar-Studio.exe` (it needs [uv](https://docs.astral.sh/uv/)). The GitHub **Release** workflow runs the same `build.bat`, then publishes `AI-Avatar-Studio-vX.Y.Z-windows-x64.zip` holding the program, `README.md`, `LICENSE` and `app_image.jpg`.
 
 ### Use your own chat model
 
