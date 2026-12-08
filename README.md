@@ -92,3 +92,9 @@ The MediaPipe files in `static/vendor/mediapipe` are Google's (Apache-2.0) and k
 ## About
 
 Built by Jeff Molofee (NeHe). I love AI and I love tech, and I'm looking for work.
+
+## Support
+
+If you find this project useful, you can support my work on [Ko-fi](https://ko-fi.com/nehegl).
+
+[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/nehegl)
