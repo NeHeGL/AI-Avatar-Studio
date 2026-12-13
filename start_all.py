@@ -63,6 +63,12 @@ CHILDREN = [
     ("video renderer", Path(sys.executable), [ROOT / "ml" / "realtime" / "flashhead_render_server.py"], "flashhead.out.log", _video_files),
 ]
 
+# AVATAR_ENGINE=minicpm: one model writes and speaks the replies, so the chat brain is not started (its memory is needed)
+if os.environ.get("AVATAR_ENGINE", "").strip().lower() == "minicpm":
+    MINICPM = ROOT / "ml" / "minicpm"
+    CHILDREN[0] = ("minicpm", MINICPM / ".venv" / "Scripts" / "python.exe", [MINICPM / "server.py"], "minicpm.out.log",
+                   MINICPM / "model" / "config.json")
+
 # ---- a Windows job object: when this process ends for any reason, everything in the job is closed too ----
 
 
@@ -127,8 +133,8 @@ def _start(name: str, exe: Path, args, log: str, needs, quiet: bool = False) -> 
     env = dict(os.environ)
     from app import hardware
 
-    if hardware.tier()["name"] == "small":
-        env["AVATAR_LEAN"] = "1"  # only the small (16 GB) tier runs the lean settings
+    if hardware.tier()["name"] == "small" or env.get("AVATAR_ENGINE", "").lower() == "minicpm":
+        env["AVATAR_LEAN"] = "1"  # lean: the small (16 GB) tier, and beside MiniCPM, which fills the card
     p = subprocess.Popen([str(exe), *map(str, args)], cwd=str(ROOT), env=env, stdout=out, stderr=subprocess.STDOUT, creationflags=flags)
     if JOB:
         ctypes.windll.kernel32.AssignProcessToJobObject(JOB, wintypes.HANDLE(int(p._handle)))

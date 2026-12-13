@@ -51,3 +51,9 @@ data/tmp_render/
 .env.*
 *.pem
 *.key
+
+# MiniCPM engine downloads and voice tests (the clips are real people's voices)
+ml/minicpm/model/
+ml/minicpm/.venv/
+comni/
+voice-test/

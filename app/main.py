@@ -13,7 +13,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app import capture, chat, learned, walkthrough
 from app.storage import list_saved_names
@@ -333,6 +333,7 @@ class ChatTurnBody(BaseModel):
     token: str | None = None
     nudge: int | None = None  # 1..4: the model speaks up because the room went quiet
     played: int | None = None  # the previous reply was dropped: how many of its sentences the page really played (0: none)
+    image: str | None = Field(None, max_length=2_000_000)  # a webcam still (data URL), used only by a model that can see
 
 
 class PrepareBody(BaseModel):
@@ -374,7 +375,7 @@ def api_hardware() -> dict:
     return {
         "vram_gb": t["vram_gb"], "used_gb": round(used, 1),
         "total_gb": round(t["vram_gb"] if os.environ.get("AVATAR_VRAM_GB") else (total or t["vram_gb"]), 1), "mode": label,
-        "simulated": bool(os.environ.get("AVATAR_VRAM_GB")), "brain": chat.brain_name(), "ears": t["whisper_name"],
+        "simulated": bool(os.environ.get("AVATAR_VRAM_GB")), "brain": chat.brain_name(), "ears": "MiniCPM-o 4.5" if chat.MINICPM else t["whisper_name"],
     }
 
 
@@ -434,7 +435,7 @@ async def api_chat_turn(body: ChatTurnBody, request: Request) -> StreamingRespon
     from starlette.concurrency import iterate_in_threadpool
 
     cancel = threading.Event()
-    gen = chat.turn_stream(body.canonical_name, body.text, body.token, body.nudge, cancel, body.played)
+    gen = chat.turn_stream(body.canonical_name, body.text, body.token, body.nudge, cancel, body.played, body.image)
 
     async def stream():
         async def watch() -> None:

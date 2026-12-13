@@ -29,7 +29,12 @@ from app import topics as _topics  # noqa: E402
 if str(ML) not in sys.path:
     sys.path.insert(0, str(ML))
 LLM_MODEL = os.environ.get("AVATAR_LLM", "brain")
-LLM_URL = os.environ.get("AVATAR_LLM_URL", "http://127.0.0.1:8772")
+# "minicpm": one model (ml/minicpm/server.py) hears you and writes the replies, in place of Whisper and the chat brain.
+# The voice stays Qwen3-TTS, which clones people far better; AVATAR_MINICPM_VOICE=minicpm lets MiniCPM speak too.
+MINICPM = os.environ.get("AVATAR_ENGINE", "").strip().lower() == "minicpm"
+MINICPM_VOICE = MINICPM and os.environ.get("AVATAR_MINICPM_VOICE", "").strip().lower() == "minicpm"
+MINICPM_URL = f"http://127.0.0.1:{os.environ.get('AVATAR_MINICPM_PORT', '8773')}"
+LLM_URL = MINICPM_URL if MINICPM else os.environ.get("AVATAR_LLM_URL", "http://127.0.0.1:8772")
 # relaxed = casual private chat, no scolding about language; safe = tighter assistant tone
 LLM_MODE = os.environ.get("AVATAR_LLM_MODE", "relaxed").strip().lower()
 LLM_TEMPERATURE = float(os.environ.get("AVATAR_LLM_TEMPERATURE", "0.85" if LLM_MODE == "relaxed" else "0.7"))
@@ -74,7 +79,7 @@ def partial_text(audio_base64: str) -> str:
     import soundfile as sf
 
     ears = _state.get("ears")
-    if ears is None:
+    if ears is None or MINICPM:  # no live words with MiniCPM: it would hold up the reply it is making
         return ""
     raw = base64.b64decode(audio_base64.split(",", 1)[-1])
     x, _sr = sf.read(io.BytesIO(raw), dtype="float32", always_2d=True)
@@ -184,11 +189,27 @@ class _FastEars:
         return {"text": " ".join(s.text.strip() for s in segs)}
 
 
+class _MiniCPMEars:
+    """The MiniCPM engine writes down what it hears, so no separate speech model is loaded. Called like the others."""
+
+    def __call__(self, inp, **kw):
+        import soundfile as sf
+
+        wav = io.BytesIO()
+        sf.write(wav, inp["raw"], inp["sampling_rate"], format="WAV")
+        req = urllib.request.Request(MINICPM_URL + "/hear", method="POST", headers={"Content-Type": "application/json"},
+                                     data=json.dumps({"audio": base64.b64encode(wav.getvalue()).decode()}).encode())
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return json.loads(r.read())
+
+
 def _models():
     """Download (first run only) and load Whisper + the voice model once."""
     import torch
     from app import hardware
 
+    if _state["ears"] is None and MINICPM:
+        _state["ears"] = _MiniCPMEars()
     if _state["ears"] is None:
         from transformers import pipeline
 
@@ -209,7 +230,7 @@ def _models():
                 torch_dtype=torch.float16, device=ears_dev,
             )
         _log(f"whisper ready in {time.time() - t0:.1f}s")
-    if _state["tts"] is None:
+    if _state["tts"] is None and not MINICPM_VOICE:
         import torch
         from qwen_tts import Qwen3TTSModel
 
@@ -230,6 +251,8 @@ def brain_name() -> str:
     """The chat model's own name from its file ("gemma-3-12b-it-Q4_K_M.gguf" -> "Gemma 3 12B"), or the alias if there is no file."""
     from app import hardware
 
+    if MINICPM:
+        return "MiniCPM-o 4.5"
     models = ROOT / "brain" / "models"
     mine = next(iter(sorted(models.glob("custom-*.gguf"))), None)  # the person's own choice wins (see start_all._brain_model)
     f = mine if (mine is not None and not os.environ.get("AVATAR_VRAM_GB")) else models / hardware.tier()["brain_file"]
@@ -290,12 +313,12 @@ def ready() -> dict:
         setup = {"brain": {"state": "ok", "pct": 100}, "video": {"state": "ok", "pct": 100}}
     parts = {
         "brain": "ok" if _warm["brain"] else (setup["brain"]["state"] if setup["brain"]["state"] in ("download", "setup", "failed") else "wait"),
-        "speech": "ok" if _state["ears"] is not None else _prog["ears"]["state"],
-        "voice": "ok" if _state["tts"] is not None else _prog["voice"]["state"],
+        "speech": ("ok" if _probe(MINICPM_URL + "/health") else "wait") if MINICPM else "ok" if _state["ears"] is not None else _prog["ears"]["state"],
+        "voice": ("ok" if _probe(MINICPM_URL + "/health") else "wait") if MINICPM_VOICE else "ok" if _state["tts"] is not None else _prog["voice"]["state"],
         "video": "ok" if _probe(VIDEO_URL + "/health") else (setup["video"]["state"] if setup["video"]["state"] in ("download", "setup", "failed") else "wait"),
     }
     pct = {"speech": _prog["ears"]["pct"], "voice": _prog["voice"]["pct"], "brain": setup["brain"]["pct"], "video": setup["video"]["pct"]}
-    return {**parts, "names": {"brain": brain_name(), "speech": __import__("app.hardware", fromlist=["tier"]).tier()["whisper_name"]}, "pct": pct, "all": all(v == "ok" for v in parts.values()), "started": _warm["started"]}
+    return {**parts, "names": {"brain": brain_name(), "voice": "MiniCPM-o 4.5" if MINICPM_VOICE else "Qwen3-TTS", "speech": "MiniCPM-o 4.5" if MINICPM else __import__("app.hardware", fromlist=["tier"]).tier()["whisper_name"]}, "pct": pct, "all": all(v == "ok" for v in parts.values()), "started": _warm["started"]}
 
 
 def _active_rms_db(x: np.ndarray, sr: int) -> float:
@@ -362,7 +385,7 @@ def _alternating(history: list[dict]) -> list[dict]:
     return out
 
 
-def _llm_stream(system: str, history: list[dict], temperature: float | None = None, max_tokens: int | None = None):
+def _llm_stream(system: str, history: list[dict], temperature: float | None = None, max_tokens: int | None = None, image: str | None = None):
     """Stream the reply from the bundled chat brain (llama.cpp server, OpenAI-style streaming)."""
     msgs = [{"role": "system", "content": system}] + _alternating(history[-20:])
     if len(msgs) == 1:  # nothing from the person yet: the format needs at least one user message
@@ -371,6 +394,7 @@ def _llm_stream(system: str, history: list[dict], temperature: float | None = No
         LLM_URL + "/v1/chat/completions", method="POST",
         headers={"Content-Type": "application/json"},
         data=json.dumps({
+            **({"image": image} if image else {}),  # MiniCPM only: what the camera shows right now
             "model": LLM_MODEL,
             "messages": msgs,
             "stream": True,
@@ -613,6 +637,12 @@ def _persona_brief(canonical_name: str, facts_text: str) -> dict:
     return brief
 
 
+NO_SIGHT = "You cannot see them: you have no camera, only the words they say to you."
+SIGHT = ("You can see them through their camera: with each message you get a picture of how things look right now. Use it the way a friend would: "
+         "notice what they hold up or what has changed, and answer what they ask about it. Do not describe the picture unprompted every time, "
+         "and never claim to see something that is not there.")
+
+
 def _build_system(display_name: str, notes: str, brief: dict | None = None, learned_lines: list[str] | None = None) -> str:
     facts = []
     if notes.strip():
@@ -711,7 +741,7 @@ def _build_system(display_name: str, notes: str, brief: dict | None = None, lear
     presence = (
         "You are not just a voice: you are a face too. The person sees your animated face on their screen and watches you talk, smile and react "
         "while they hear you, so you may refer to it naturally when it fits (a smile, a look, how you appear). Never call yourself just a voice, "
-        "audio or text. You cannot see them: you have no camera, only the words they say to you."
+        "audio or text. " + NO_SIGHT
     )
     manner = ""
     if brief.get("summary") or brief.get("topics"):
@@ -885,7 +915,8 @@ def start(canonical_name: str) -> dict:
 
             ref_wav = ref_wav.with_name("_ref_raw.wav")  # never over _ref.wav: that name is the cleaned clip, whose record says how long it is
             sf.write(str(ref_wav), x, sr)
-        _use_voice(key, ref_wav)
+        if not MINICPM_VOICE:  # MiniCPM listens to the recording itself, each time it speaks
+            _use_voice(key, ref_wav)
     brief: dict = {}
     try:
         from app.storage import get_working_profile
@@ -908,8 +939,8 @@ def start(canonical_name: str) -> dict:
         "llm_model": LLM_MODEL,
         "llm_name": brain_name(),
         "llm_mode": LLM_MODE,
-        "voice_name": "Qwen3-TTS 1.7B",
-        "ears_name": __import__("app.hardware", fromlist=["tier"]).tier()["whisper_name"],
+        "voice_name": "MiniCPM-o 4.5" if MINICPM_VOICE else "Qwen3-TTS 1.7B",
+        "ears_name": "MiniCPM-o 4.5" if MINICPM else __import__("app.hardware", fromlist=["tier"]).tier()["whisper_name"],
     }
 
 
@@ -1039,11 +1070,31 @@ def _allow_voice_cancel(tts) -> None:
         _log("voice cancel not available:", exc)
 
 
+def _minicpm_speak(sess: Session, spoken: str, cancel: "threading.Event | None") -> bytes:
+    """One sentence in the person's voice from the MiniCPM engine. None of the Qwen voice checks apply to it yet."""
+    import soundfile as sf
+
+    if cancel is not None and cancel.is_set():
+        raise _Cancelled()
+    req = urllib.request.Request(MINICPM_URL + "/speak", method="POST", headers={"Content-Type": "application/json"},
+                                 data=json.dumps({"text": spoken, "ref": str(sess.ref_wav)}).encode())  # type: ignore[attr-defined]
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            x, sr = sf.read(io.BytesIO(r.read()), dtype="float32", always_2d=True)
+    except urllib.error.URLError as exc:
+        raise RuntimeError("MiniCPM could not speak. It may still be starting; see data/tmp_render/minicpm.out.log.") from exc
+    if cancel is not None and cancel.is_set():
+        raise _Cancelled()
+    return _wav_bytes(_level_to(x.mean(axis=1), sr), sr)
+
+
 def _speak(sess: Session, text: str, cancel: "threading.Event | None" = None) -> bytes:
     prof = getattr(sess, "voice_profile", None) or {}
     spoken = _for_voice(sess, text)
     if prof.get("flow"):
         spoken = _flow(spoken)
+    if MINICPM_VOICE:
+        return _minicpm_speak(sess, spoken, cancel)
     tries = max(2, int(prof.get("max_tries", 0)))
     n_words = max(1, len(spoken.split()))
     lo_s, hi_s = n_words * 0.12, n_words * 0.9 + 2.0  # a take far outside this is a ramble or a cut-off
@@ -1281,7 +1332,7 @@ def hear_now(canonical_name: str, audio_b64: str) -> dict:
 
 
 def turn_stream(canonical_name: str, text: str | None, token: str | None = None, nudge: int | None = None,
-                cancel: "threading.Event | None" = None, played: int | None = None):
+                cancel: "threading.Event | None" = None, played: int | None = None, image: str | None = None):
     """One reply. Replies of a conversation run strictly one after another: a new one waits until the one it replaces has finished
     putting what it said into the history (a fraction of a second once it is stopped), so the two never edit the history at once."""
     if token != _owner["token"]:
@@ -1295,6 +1346,7 @@ def turn_stream(canonical_name: str, text: str | None, token: str | None = None,
     if not got:
         _log("the previous reply did not finish in time; going on")
     try:
+        sess.image = image if MINICPM else None  # only MiniCPM can look
         yield from _turn(sess, canonical_name, text, nudge, cancel, played)
     finally:
         if got:
@@ -1367,7 +1419,7 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
                     mood = "neutral"
                     # people who run short phrases together ("flow") keep longer chunks, so their phrases are not cut apart
                     sizes = dict(first_min=30, first_max=60, later_min=50, later_max=110) if (getattr(sess, "voice_profile", None) or {}).get("flow") else {}
-                    for sent in _sentences(_llm_stream(system, llm_history), **sizes):
+                    for sent in _sentences(_llm_stream(system, llm_history, image=getattr(sess, "image", None)), **sizes):
                         if cancel.is_set():
                             break
                         sent, mood = _split_mood(sent, mood)
@@ -1411,6 +1463,7 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
         if nudge:
             sess.history.append({"role": "user", "content": "(the person has just opened the chat)" if nudge == GREETING_NUDGE else "(neither of you said anything for a while)"})
         sess.history.append({"role": "assistant", "content": " ".join(said)})  # tagged
+        sess.cut_said = list(said)  # the page may still drop sentences it has not played (see `played`)
         if text and not nudge:
             _schedule_learning(sess, prev_avatar, text)
         yield _ev(type="done")
@@ -1441,6 +1494,8 @@ def _compose_prompt(sess: "Session", canonical_name: str, query: str, history: l
     facts = sess.notes if _recall.tokens_est(sess.notes) <= facts_budget else chr(10).join(_recall.select(_recall.split_chunks(sess.notes), query, facts_budget, core_words=100))
     learned = _recall.select(_learned.read(canonical_name), query, learned_budget, prefer_recent=True)
     system = _build_system(sess.name, facts, sess.brief, learned)
+    if getattr(sess, "image", None):
+        system = system.replace(NO_SIGHT, SIGHT)
     history_budget = LLM_CTX - _recall.tokens_est(system) - LLM_NUM_PREDICT - 200
     return system, _recall.fit_history(history, history_budget)
 

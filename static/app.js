@@ -443,7 +443,7 @@ async function renderAvatar(result, afterUpdate = false) {
   const mode = result?.avatar_mode || (profile?.avatar_ready ? "live" : "placeholder");
   root.innerHTML = `<section class="card avatar-stage" id="avatar-stage"></section>`;
   const stage = document.getElementById("avatar-stage");
-  const { mountAvatarPlayer } = await import("/static/avatar-player.js?v=158");
+  const { mountAvatarPlayer } = await import("/static/avatar-player.js?v=164");
   avatarTeardown = mountAvatarPlayer(stage, profile || {}, {
     onBackProfile: () => {
       avatarTeardown?.();
@@ -513,7 +513,7 @@ async function waitForStartup() {
   root.innerHTML = `
     <div class="startup-card">
       <p class="startup-title">Starting AI Avatar Studio</p>
-      <p class="startup-blurb">AI Avatar Studio runs several large AI models on your own computer: one to listen, one to think, one to speak and one to animate the face. The first start can take a few minutes while any missing models download. Once they are on your machine, starting is much quicker, but loading them into memory still takes a little while.</p>
+      <p class="startup-blurb">AI Avatar Studio runs large AI models on your own computer to listen, think, speak and animate the face. The first start can take a few minutes while any missing models download. Once they are on your machine, starting is much quicker, but loading them into memory still takes a little while.</p>
       ${STARTUP_ROWS.map(
         ([k, label, what, real]) => (real = r?.names?.[k] || real) && `
         <div class="startup-row" data-part="${k}">
