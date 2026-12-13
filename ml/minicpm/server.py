@@ -21,6 +21,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 # MiniCPM's own voice is only loaded when it is asked for: the app normally speaks with Qwen3-TTS, and needs the memory for it
 SPEAKS = os.environ.get("AVATAR_MINICPM_VOICE", "").strip().lower() == "minicpm"
+# 8 or 4: compress the language model as it loads, to take less graphics memory (16, the default: as downloaded)
+BITS = int(os.environ.get("AVATAR_MINICPM_BITS") or 16)
+# OpenBMB's own 4-bit download (openbmb/MiniCPM-o-4_5-GPTQ), used for 4-bit when it is there
+READY_4BIT = HERE / "model-4bit"
 PORT = int(os.environ.get("AVATAR_MINICPM_PORT", "8773"))
 SPEAK_AS = "Say exactly what you are asked to say. Add nothing."
 HEAR_AS = "Write down exactly what is said in this audio, in the language spoken. Output only those words."
@@ -41,8 +45,21 @@ def _load() -> None:
     from transformers import AutoModel
 
     t = time.time()
-    model = AutoModel.from_pretrained(str(HERE / "model"), trust_remote_code=True, attn_implementation="sdpa",
-                                      torch_dtype=torch.bfloat16, init_vision=True, init_audio=True, init_tts=SPEAKS).eval().cuda()
+    how, folder = {}, HERE / "model"
+    if BITS == 4 and (READY_4BIT / "config.json").exists():
+        how, folder = {"device_map": "cuda:0"}, READY_4BIT  # already compressed: its config says how to load it
+    elif BITS in (4, 8):
+        from transformers import BitsAndBytesConfig
+
+        # only the language model is compressed: the parts that hear, see and speak are small and lose more by it
+        keep = ["vpm", "resampler", "apm", "audio_projection_layer", "audio_avg_pooler", "tts", "lm_head"]
+        how = {"device_map": "cuda:0", "quantization_config": BitsAndBytesConfig(
+            load_in_4bit=BITS == 4, load_in_8bit=BITS == 8, llm_int8_skip_modules=keep,
+            bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True, bnb_4bit_compute_dtype=torch.bfloat16)}
+    model = AutoModel.from_pretrained(str(folder), trust_remote_code=True, attn_implementation="sdpa",
+                                      torch_dtype=torch.bfloat16, init_vision=True, init_audio=True, init_tts=SPEAKS, **how).eval()
+    if not how:
+        model = model.cuda()
     if SPEAKS:
         model.init_tts()
     # the first reply after loading takes many times longer than the rest: do that one now, before anyone is waiting
@@ -57,7 +74,7 @@ def _load() -> None:
                    enable_thinking=False, generate_audio=True, output_audio_path=out)
         os.unlink(out)
     _model = model
-    _log(f"ready in {time.time() - t:.0f}s, graphics memory {torch.cuda.memory_allocated() / 2**30:.1f} GB")
+    _log(f"ready in {time.time() - t:.0f}s, {BITS}-bit from {folder.name}, graphics memory {torch.cuda.memory_allocated() / 2**30:.1f} GB")
 
 
 def _free() -> None:

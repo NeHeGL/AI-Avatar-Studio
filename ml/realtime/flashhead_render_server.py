@@ -55,6 +55,22 @@ from app.weights import bf16_copy, load_diffusers_mapped
 from flash_head.src.modules.flash_head_model import WanModelAudioProject
 
 
+def _compress_4bit(model) -> None:
+    """Swap the model's large layers for 4-bit ones (about 2 GB less graphics memory, same speed). They compress on the way to the card."""
+    import bitsandbytes as bnb
+    import torch
+
+    for name, c in list(model.named_children()):
+        if isinstance(c, torch.nn.Linear) and c.weight.numel() > 200_000:
+            q = bnb.nn.Linear4bit(c.in_features, c.out_features, bias=c.bias is not None, compute_dtype=torch.bfloat16, quant_type="nf4")
+            q.weight = bnb.nn.Params4bit(c.weight.data.clone(), requires_grad=False, quant_type="nf4")
+            if c.bias is not None:
+                q.bias = torch.nn.Parameter(c.bias.data.clone(), requires_grad=False)
+            setattr(model, name, q)
+        else:
+            _compress_4bit(c)
+
+
 def _from_mapped_bf16(cls, model_dir, **_kw):
     """FlashHead ships its 1.3B model as a 6.1 GB float32 file, read whole into RAM and then cast to bf16 on the card. Instead: a
     one-time bf16 copy next to it (3 GB, identical to that cast), mapped read-only, so loading costs almost no RAM."""
@@ -62,7 +78,10 @@ def _from_mapped_bf16(cls, model_dir, **_kw):
     dst = src.with_suffix(".bf16.safetensors")
     if not dst.exists():
         print("making the bf16 copy of the video model (first start only)...", flush=True)
-    return load_diffusers_mapped(cls, Path(model_dir), bf16_copy(src, dst))
+    model = load_diffusers_mapped(cls, Path(model_dir), bf16_copy(src, dst))
+    if os.environ.get("AVATAR_FACE_BITS") == "4":
+        _compress_4bit(model)
+    return model
 
 
 WanModelAudioProject.from_pretrained = classmethod(_from_mapped_bf16)
