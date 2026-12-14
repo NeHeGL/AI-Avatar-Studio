@@ -220,7 +220,7 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
         onSpeak: (text, secs) => addLine("avatar", text, false, secs),
       });
       await chat.start(saved("mic"), saved("camera"));
-      await listDevices();
+      void listDevices(); // trying the cameras must not delay the greeting
       statusEl.classList.remove("attention"); // the microphone was allowed
       avatarFace = await avatarFaceReady;
       if (!avatarFace) statusEl.textContent = "No photo-real face for this person yet (showing the still photo); the voice chat still works.";
@@ -242,10 +242,22 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
   function saved(kind) {
     return localStorage.getItem(`avatar.${kind}`) || "";
   }
+  // some listed cameras never give a picture (virtual ones); each is tried once, and those are left out
+  const opens = new Map();
+  function camOpens(id) {
+    if (!opens.has(id)) {
+      opens.set(id, navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: id } } }).then(
+        (s) => (s.getTracks().forEach((t) => t.stop()), true),
+        () => false,
+      ));
+    }
+    return opens.get(id);
+  }
   async function listDevices() {
     const all = await navigator.mediaDevices.enumerateDevices();
     const real = (kind) => all.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications");
-    const cams = real("videoinput");
+    const cams = [];
+    for (const d of real("videoinput")) if (await camOpens(d.deviceId)) cams.push(d);
     const mics = real("audioinput");
     // what "not chosen" uses: the first camera; its own microphone while it is on, else the one the system uses
     const system = all.find((d) => d.kind === "audioinput" && d.deviceId === "default");
@@ -283,7 +295,10 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
     });
   pick(micSel, "mic", "openMic");
   pick(camSel, "camera", "openCamera");
-  navigator.mediaDevices?.addEventListener?.("devicechange", () => !destroyed && chat && void listDevices());
+  navigator.mediaDevices?.addEventListener?.("devicechange", () => {
+    opens.clear(); // something was plugged in or removed: try them again
+    if (!destroyed && chat) void listDevices();
+  });
 
   stageEl.querySelector("#back-profile")?.addEventListener("click", () => hooks.onBackProfile?.());
   stageEl.querySelector("#chat-type")?.addEventListener("submit", (e) => {
