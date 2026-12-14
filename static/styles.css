@@ -1406,7 +1406,7 @@ body .subtitle:empty { display: none; }
 /* the camera over the microphone, Back beside them */
 .dev-picks{flex:1;min-width:0;display:flex;flex-direction:column;gap:.4rem}
 /* as wide as the message box and lined up with it: the drop-downs under the box, Back under Send */
-.btn-row.chat-buttons{width:100%;max-width:34rem;margin:.6rem auto 0;flex-wrap:nowrap;align-items:center;justify-content:flex-start;gap:.5rem}
+.avatar-stage .stage-right .btn-row.chat-buttons,.btn-row.chat-buttons{width:100%;box-sizing:border-box;max-width:none;margin:.6rem 0 0;padding-left:.6rem;flex-wrap:nowrap;align-items:center;justify-content:flex-start;gap:.5rem}
 .chat-type>button,#back-profile{flex:0 0 6rem;padding-left:0;padding-right:0;text-align:center;justify-content:center}
 .dev-pick{min-width:0;display:flex;align-items:center;gap:.55rem}
 .dev-pick select{flex:1;min-width:0;width:100%;padding:.4rem .4rem;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:#151821;color:inherit;text-overflow:ellipsis}
