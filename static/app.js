@@ -604,3 +604,24 @@ boot();
     }
   }, 4000);
 })();
+
+// The window and the server stop together. The server notices this connection closing; here, if the server is gone for a few
+// seconds, the app window closes itself (a browser tab is not allowed to, so it says so instead).
+const alive = new EventSource("/api/alive");
+let goneTimer = 0;
+let goneNote = null;
+alive.onopen = () => {
+  clearTimeout(goneTimer);
+  goneTimer = 0;
+  if (goneNote) location.reload();
+};
+alive.onerror = () => {
+  if (goneTimer) return;
+  goneTimer = setTimeout(() => {
+    window.close();
+    goneNote = document.createElement("div");
+    goneNote.textContent = "AI Avatar Studio has stopped. You can close this tab.";
+    goneNote.style.cssText = "position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#000d;color:#fff;font-size:1.2rem";
+    document.body.append(goneNote);
+  }, 5000);
+};

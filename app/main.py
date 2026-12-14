@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 import subprocess
 import sys
@@ -24,6 +25,13 @@ STATIC = ROOT / "static"
 
 _launch_browser = False
 _launch_url = ""
+
+# Closing the window stops the app: every open page holds /api/alive, and when the last one has been gone this long the server exits
+# (the other services end with it). Long enough for a page reload.
+_PAGE_GONE_SEC = 8.0
+_pages = 0
+_page_left = 0.0  # when the last open page went away; 0 while one is open, or before the first
+_server = None
 
 
 def _open_app_window(url: str) -> bool:
@@ -157,6 +165,32 @@ def api_build() -> dict:
         if f.suffix in (".js", ".css", ".html"):
             newest = max(newest, f.stat().st_mtime)
     return {"build": newest}
+
+
+@app.get("/api/alive")
+async def api_alive() -> StreamingResponse:
+    async def stream():
+        global _pages, _page_left
+        _pages += 1
+        _page_left = 0.0
+        try:
+            while not (_server and _server.should_exit):
+                yield ": alive\n\n"
+                await asyncio.sleep(1.0)
+        finally:
+            _pages -= 1
+            if not _pages:
+                _page_left = time.time()
+
+    return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+
+def _exit_when_closed() -> None:
+    while not _server.should_exit:
+        time.sleep(1.0)
+        if _page_left and not _pages and time.time() - _page_left > _PAGE_GONE_SEC:
+            print("The app window was closed; stopping.")
+            _server.should_exit = True
 
 
 @app.get("/")
@@ -442,18 +476,21 @@ async def api_chat_turn(body: ChatTurnBody, request: Request) -> StreamingRespon
 
 
 def run(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True) -> None:
-    global _launch_browser, _launch_url
+    global _launch_browser, _launch_url, _server
     import uvicorn
 
     _launch_url = f"http://{'localhost' if host == '127.0.0.1' else host}:{port}/"
     _launch_browser = open_browser
     print(f"\nAI Avatar Studio — {_launch_url}")
-    print("Keep this window open while you use the app (Ctrl+C to quit).")
+    print("Close the app window to quit (or Ctrl+C).")
     if open_browser:
         print("Your browser will open after the server is ready.\n")
     else:
         print("Open that URL in your browser.\n")
-    uvicorn.run("app.main:app", host=host, port=port, reload=False)
+    _server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, timeout_graceful_shutdown=2))
+    if open_browser:
+        threading.Thread(target=_exit_when_closed, daemon=True).start()
+    _server.run()
 
 
 if __name__ == "__main__":
