@@ -181,3 +181,29 @@ def drop_said_before(reply: str, earlier: list[str]) -> str:
     said = words(" ".join(earlier))
     keep = [p for p in re.split(r"(?<=[.!?])\s+", reply.strip()) if p and not (len(words(p).split()) >= 5 and words(p) in said)]
     return " ".join(keep) if len(words(" ".join(keep)).split()) >= 4 else reply
+
+
+NAME_EVERY = 8  # replies: how long it goes without saying your name before it may again
+
+
+def drop_extra_name(reply: str, name: str, earlier: list[str]) -> str:
+    """The reply without your name tacked onto it ("..., Jeff."), unless it has not said it for a while; then once. A name that is part of
+    what is said ("your name is Jeff") is left alone."""
+    first = (name or "").split()
+    if not first:
+        return reply
+    n = rf"{re.escape(first[0])}(?:\s+{re.escape(first[-1])})?"
+    allowed = 0 if any(re.search(rf"\b{re.escape(first[0])}\b", t, re.IGNORECASE) for t in earlier[-NAME_EVERY:]) else 1
+
+    # "Jeff, ..." at the start of a sentence, "Well Jeff, ...", and "..., Jeff." / "..., Jeff, ..."
+    pattern = rf"(?P<keep>(?:^|(?<=[.!?] ))(?:\[\w+\]\s*)?){n}\s*,\s*|(?P<keep2>\b(?:well|hey|oh|so|yes|no|thanks|sure|hi|hello))\s*,?\s+{n}(?=\s*[,.!?])|\s*,\s*{n}(?=\s*[,.!?]|\s*$)"
+
+    def pick(m):
+        nonlocal allowed
+        if allowed:
+            allowed -= 1
+            return m.group(0)
+        return m.group("keep") if m.group("keep") is not None else (m.group("keep2") or "")
+
+    out = re.sub(pattern, pick, reply, flags=re.IGNORECASE)
+    return re.sub(r"(^|[.!?] )([a-z])", lambda m: m.group(1) + m.group(2).upper(), out)

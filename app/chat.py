@@ -24,7 +24,7 @@ from app.llm import LLM_MODE, MINICPM_URL, _llm_stream, _log
 from app.memory import _answer_guess, _compose_prompt, _look, _schedule_learning
 from app.prompts import GREETING_NUDGE, _intro_marker, _introduced_this_run, _nudge_prompt, _persona_brief
 from app.pronounce import _entered_text, _fix_names, _gather_pronunciations
-from app.speech_text import _TAG, _clean, _is_echo, _is_phantom, _sentences, _split_mood, drop_tacked_on_question, drop_said_before
+from app.speech_text import _TAG, _clean, _is_echo, _is_phantom, _sentences, _split_mood, drop_tacked_on_question, drop_said_before, drop_extra_name
 from app.voice import SR_IN, VOICE_URL, _Cancelled, _load_any_audio, _lock, _models, _speak, _state, _use_voice, _voice_profile
 
 
@@ -388,6 +388,9 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
                     reply = drop_said_before("".join(written), [m["content"] for m in llm_history if m["role"] == "assistant"])
                     if not nudge and not getattr(sess, "may_ask", True):
                         reply = drop_tacked_on_question(reply)
+                    known = _people.get(sess.person)
+                    if known and nudge != GREETING_NUDGE:
+                        reply = drop_extra_name(reply, known["name"], [m["content"] for m in llm_history if m["role"] == "assistant"])
                     written = iter([reply])
                     for sent in _sentences(written, **sizes):
                         if cancel.is_set():
