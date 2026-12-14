@@ -33,7 +33,7 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
     <div class="stage-right">
     <div class="chat-log" id="chat-log" aria-live="polite"></div>
     <form class="chat-type" id="chat-type" autocomplete="off">
-      <input id="chat-input" type="text" placeholder="…or type a message" />
+      <input id="chat-input" type="text" maxlength="4000" placeholder="…or type a message" />
       <button type="submit" class="btn-ghost">Send</button>
     </form>
     <audio id="avatar-audio" preload="auto"></audio>

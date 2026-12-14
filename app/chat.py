@@ -277,6 +277,9 @@ def hear_now(canonical_name: str, audio_b64: str) -> dict:
     return {"ignored": reason} if reason else {"text": text}
 
 
+MAX_SAID = 4000  # characters of one message
+
+
 def turn_stream(canonical_name: str, text: str | None, token: str | None = None, nudge: int | None = None,
                 cancel: "threading.Event | None" = None, played: int | None = None, image: str | None = None):
     """One reply. Replies of a conversation run strictly one after another: a new one waits until the one it replaces has finished
@@ -295,6 +298,7 @@ def turn_stream(canonical_name: str, text: str | None, token: str | None = None,
         if cancel is not None and cancel.is_set():
             return  # dropped while it waited its turn: there is no one to answer
         sess.image = image
+        text = text[:MAX_SAID] if text else text  # a pasted book would hold up the model for minutes
         _look(sess, image)
         yield from _turn(sess, canonical_name, text, nudge, cancel, played)
     finally:

@@ -477,6 +477,11 @@ def run(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True) ->
 
     _launch_url = f"http://{'localhost' if host == '127.0.0.1' else host}:{port}/"
     _launch_browser = open_browser
+    if host in ("127.0.0.1", "localhost"):
+        # Only answer to this PC's own names: a website cannot then point a name of its own at this PC and read your people and recordings.
+        from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     print(f"\nAI Avatar Studio — {_launch_url}")
     print("Close the app window to quit (or Ctrl+C).")
     if open_browser:
