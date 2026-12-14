@@ -253,15 +253,24 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
   }
   async function listDevices() {
     const all = await navigator.mediaDevices.enumerateDevices();
-    const fill = (sel, kind, first, chosen) => {
-      const found = all.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications");
-      sel.replaceChildren(...first.map(([value, text]) => new Option(text, value)), ...found.map((d, i) => new Option(d.label || `${sel === micSel ? "Microphone" : "Camera"} ${i + 1}`, d.deviceId)));
-      sel.value = chosen;
+    const real = (kind) => all.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications");
+    const cams = real("videoinput");
+    const mics = real("audioinput");
+    // what "not chosen" uses: the first camera; its own microphone while it is on, else the one the system uses
+    const system = all.find((d) => d.kind === "audioinput" && d.deviceId === "default");
+    const own = chat?.watching() && mics.find((d) => d.groupId === cams[0]?.groupId);
+    const defaultMic = own || mics.find((d) => d.groupId === system?.groupId) || mics[0];
+    const fill = (sel, found, standard, extra, chosen) => {
+      const name = (d, i) => (d.label || `${sel === micSel ? "Microphone" : "Camera"} ${i + 1}`).replace(/ \([0-9a-f]{4}:[0-9a-f]{4}\)$/i, "");
+      // the default device is listed as itself, marked; picking it leaves the choice automatic
+      const options = found.map((d, i) => (d === standard ? new Option(`${name(d, i)} (default)`, "") : new Option(name(d, i), d.deviceId)));
+      sel.replaceChildren(...options, ...extra);
+      sel.value = chosen === standard?.deviceId ? "" : chosen;
       if (sel.selectedIndex < 0) sel.selectedIndex = 0;
       sel.disabled = false;
     };
-    fill(micSel, "audioinput", [["", "Automatic (the camera's)"]], saved("mic"));
-    fill(camSel, "videoinput", [["", "Default camera"], ["off", "No camera (microphone only)"]], saved("camera"));
+    fill(micSel, mics, defaultMic, [], saved("mic"));
+    fill(camSel, cams, cams[0], [new Option("No camera (microphone only)", "off")], saved("camera"));
     showCamera();
   }
   const camBtn = stageEl.querySelector("#chat-camtoggle");
@@ -280,8 +289,7 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
       localStorage.setItem("avatar.camera", "off");
     } else localStorage.setItem("avatar.camera", localStorage.getItem("avatar.camera.last") === "off" ? "" : localStorage.getItem("avatar.camera.last") || "");
     await chat.openCamera(saved("camera"));
-    camSel.value = saved("camera");
-    showCamera();
+    await listDevices();
   });
   const pick = (sel, kind, open) =>
     sel.addEventListener("change", async () => {
@@ -289,7 +297,7 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
       sel.disabled = true;
       try {
         await chat?.[open](sel.value);
-        showCamera();
+        await listDevices();
       } catch (e) {
         statusEl.textContent = `Could not use that device: ${e.message || e}`;
       }
