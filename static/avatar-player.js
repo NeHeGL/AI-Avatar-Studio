@@ -219,7 +219,7 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
         onLine: (who, text, replace) => addLine(who, text, replace),
         onSpeak: (text, secs) => addLine("avatar", text, false, secs),
       });
-      await chat.start(wanted("mic"), wanted("camera"));
+      await chat.start(true, true); // both start on every time
       showDevices();
       statusEl.classList.remove("attention"); // the microphone was allowed
       avatarFace = await avatarFaceReady;
@@ -236,12 +236,9 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
     }
   }
 
-  // the default microphone and camera, each with an off switch that is remembered on this PC
+  // the default microphone and camera, each with an off switch for this chat
   const micBtn = stageEl.querySelector("#chat-mic");
   const camBtn = stageEl.querySelector("#chat-cam");
-  function wanted(kind) {
-    return localStorage.getItem(`avatar.${kind}`) !== "off";
-  }
   // a device that is off (or will not open) shows its icon crossed out and says so
   function show(btn, name, on) {
     btn.classList.toggle("dev-off", !on);
@@ -250,16 +247,16 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
     btn.disabled = false;
   }
   function showDevices() {
-    show(micBtn, "Mic", wanted("mic"));
+    show(micBtn, "Mic", !micBtn.classList.contains("dev-off"));
     show(camBtn, "Camera", !!chat?.watching());
   }
   const toggle = (btn, kind, open) =>
     btn.addEventListener("click", async () => {
       const on = btn.classList.contains("dev-off");
-      localStorage.setItem(`avatar.${kind}`, on ? "" : "off");
       btn.disabled = true;
       try {
         await chat?.[open](on);
+        if (kind === "mic") btn.classList.toggle("dev-off", !on);
         showDevices();
         if (on && kind === "camera" && !chat?.watching()) statusEl.textContent = "Could not open the camera.";
       } catch (e) {
