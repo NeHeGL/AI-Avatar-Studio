@@ -222,8 +222,10 @@ def _speak(sess: Session, text: str, cancel: "threading.Event | None" = None) ->
     spoken = _for_voice(sess, text)
     if prof.get("flow"):
         spoken = _flow(spoken)
-    tries = max(4, int(prof.get("max_tries", 0)))  # (another take costs a second or so, and only a poor one is made again)
+    tries = int(prof.get("max_tries", 0))
     n_words = max(1, len(spoken.split()))
+    # only a poor take is made again. A short line is cheap to redo and the likeliest to come out high; redoing a long one is a long silence
+    tries = max(tries, 4 if n_words <= 10 else 2)
     lo_s, hi_s = n_words * 0.12, n_words * 0.9 + 2.0  # a take far outside this is a ramble or a cut-off
     with _lock:
         if cancel is not None and cancel.is_set():
