@@ -164,23 +164,47 @@ def _clean(text: str) -> str:
     return re.sub(r"[*_#`>]+", "", text).replace("\n", " ").strip()
 
 
-def drop_tacked_on_question(reply: str) -> str:
-    """The reply without the question stuck on its end. The model adds one to nearly everything it says, which turns talk into an interview.
-    A reply that is only a question, or that would be left with a scrap, stays as it is."""
-    parts = [p for p in re.split(r"(?<=[.!?])\s+", reply.strip()) if p]
-    keep = list(parts)
-    while keep and keep[-1].rstrip().endswith("?"):
-        keep.pop()
-    return " ".join(keep) if len(_TAG.sub("", " ".join(keep)).split()) >= 4 else reply
+def _whole_sentences(tokens):
+    buf = ""
+    for tok in tokens:
+        buf += tok
+        start = 0
+        for m in SENT_END.finditer(buf):
+            if not _ABBREV.search(buf[start : m.start()].strip()):
+                yield buf[start : m.start()].strip()
+                start = m.end()
+        buf = buf[start:]
+    if buf.strip():
+        yield buf.strip()
 
 
-def drop_said_before(reply: str, earlier: list[str]) -> str:
-    """The reply without sentences the avatar has already said in this chat (it likes to bring up the same shelf again). Left alone when
-    little else would remain."""
-    words = lambda t: " ".join(re.findall(r"[a-z0-9']+", _TAG.sub("", t).lower()))  # noqa: E731
-    said = words(" ".join(earlier))
-    keep = [p for p in re.split(r"(?<=[.!?])\s+", reply.strip()) if p and not (len(words(p).split()) >= 5 and words(p) in said)]
-    return " ".join(keep) if len(words(" ".join(keep)).split()) >= 4 else reply
+def tidy_stream(tokens, earlier: list[str], may_ask: bool, name: str):
+    """The reply sentence by sentence as it is written, without: sentences already said in this chat (it likes to bring up the same
+    shelf again); unless it may ask, a question stuck on the end (it turns talk into an interview); your name tacked on.
+    A reply that would be left with a scrap keeps them."""
+    words = lambda t: re.findall(r"[a-z0-9']+", _TAG.sub("", t).lower())  # noqa: E731
+    said = " ".join(words(" ".join(earlier)))
+    out, repeats, questions = [], [], []
+
+    def take(sentence):
+        if name:
+            sentence = drop_extra_name(sentence, name, earlier[-(NAME_EVERY - 1) :] + [" ".join(out)])
+        out.append(sentence)
+        return sentence + " "
+
+    for sentence in _whole_sentences(tokens):
+        w = words(sentence)
+        if len(w) >= 5 and " ".join(w) in said:
+            repeats.append(sentence)
+        elif not may_ask and sentence.endswith("?"):
+            questions.append(sentence)  # kept only if something else follows it
+        else:
+            for held in questions + [sentence]:
+                yield take(held)
+            questions = []
+    if len(words(" ".join(out))) < 4:
+        for held in (repeats if len(words(" ".join(out + questions))) < 4 else []) + questions:
+            yield take(held)
 
 
 NAME_EVERY = 8  # replies: how long it goes without saying your name before it may again

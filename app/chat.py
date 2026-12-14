@@ -24,7 +24,7 @@ from app.llm import LLM_MODE, MINICPM_URL, _llm_stream, _log
 from app.memory import _answer_guess, _compose_prompt, _look, _schedule_learning
 from app.prompts import GREETING_NUDGE, _intro_marker, _introduced_this_run, _nudge_prompt, _persona_brief
 from app.pronounce import _entered_text, _fix_names, _gather_pronunciations
-from app.speech_text import _TAG, _clean, _is_echo, _is_phantom, _sentences, _split_mood, drop_tacked_on_question, drop_said_before, drop_extra_name
+from app.speech_text import _TAG, _clean, _is_echo, _is_phantom, _sentences, _split_mood, tidy_stream
 from app.voice import SR_IN, VOICE_URL, _Cancelled, _load_any_audio, _lock, _models, _speak, _state, _use_voice, _voice_profile
 
 
@@ -354,16 +354,18 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
 
         chain = uuid.uuid4().hex[:8]  # one reply: the renderer carries the face over from one of its sentences to the next
 
-        def render_sentence(sent: str, mood: str, before, index: int, more: bool):
+        def render_sentence(sent: str, mood: str, before, index: int, after: dict):
             if cancel.is_set():
-                return sent, b"", "", mood, more
+                return sent, b"", "", mood, False
             t_a = time.time()
             try:
                 wav = _speak(sess, sent, cancel)
             except _Cancelled:
-                return sent, b"", "", mood, more
+                return sent, b"", "", mood, False
             if before is not None:  # videos are made in the order they are said: each one starts where the one before ended
                 before.exception()
+            after["known"].wait()  # the video ends differently if another sentence follows; usually known by the time the voice is made
+            more = after["more"]
             t_b = time.time()
             vid = _talk_video_url(canonical_name, wav, chain=chain, index=index, more=int(more))
             _log(f"timing: sentence ready at +{t_a - t0:.1f}s | voice {t_b - t_a:.1f}s | video {time.time() - t_b:.1f}s | {sent[:40]!r}")
@@ -373,37 +375,32 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
             try:
                 with ThreadPoolExecutor(max_workers=2) as pool:
                     mood = "neutral"
-                    before, index, held = None, 0, None
-
-                    def send(line, more):
-                        nonlocal before, index
-                        before = pool.submit(render_sentence, *line, before, index, more)
-                        index += 1
-                        jobs.put(before)
+                    before, index, last = None, 0, None
 
                     # people who run short phrases together ("flow") keep longer chunks, so their phrases are not cut apart
                     sizes = dict(first_min=30, first_max=60, later_min=50, later_max=110) if (getattr(sess, "voice_profile", None) or {}).get("flow") else {}
                     written = _llm_stream(system, llm_history, image=getattr(sess, "image", None))
-                    # MiniCPM hands over the whole reply at once, so tidying it first costs no time
-                    reply = drop_said_before("".join(written), [m["content"] for m in llm_history if m["role"] == "assistant"])
-                    if not nudge and not getattr(sess, "may_ask", True):
-                        reply = drop_tacked_on_question(reply)
                     known = _people.get(sess.person)
-                    if known and nudge != GREETING_NUDGE:
-                        reply = drop_extra_name(reply, known["name"], [m["content"] for m in llm_history if m["role"] == "assistant"])
-                    written = iter([reply])
-                    for sent in _sentences(written, **sizes):
-                        if cancel.is_set():
-                            break
-                        sent, mood = _split_mood(sent, mood)
-                        sent = _fix_names(sess, _clean(sent))
-                        if not sent:
-                            continue
-                        if held:  # MiniCPM hands over the whole reply at once, so looking one sentence ahead costs nothing
-                            send(held, True)
-                        held = (sent, mood)
-                    if held and not cancel.is_set():
-                        send(held, False)
+                    tidied = tidy_stream(written, [m["content"] for m in llm_history if m["role"] == "assistant"],
+                                         bool(nudge) or getattr(sess, "may_ask", True), known["name"] if known and nudge != GREETING_NUDGE else "")
+                    try:
+                        for sent in _sentences(tidied, **sizes):
+                            if cancel.is_set():
+                                break
+                            sent, mood = _split_mood(sent, mood)
+                            sent = _fix_names(sess, _clean(sent))
+                            if not sent:
+                                continue
+                            if last:
+                                last["more"] = True
+                                last["known"].set()
+                            last = {"known": threading.Event(), "more": False}
+                            before = pool.submit(render_sentence, sent, mood, before, index, last)
+                            index += 1
+                            jobs.put(before)
+                    finally:
+                        if last:
+                            last["known"].set()
             except Exception as exc:
                 jobs.put(exc)
             finally:

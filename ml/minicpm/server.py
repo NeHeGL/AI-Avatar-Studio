@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import io
+import itertools
 import re
 import json
 import os
@@ -76,7 +77,11 @@ def _free() -> None:
     torch.cuda.empty_cache()
 
 
-def _write(messages: list[dict], temperature: float, max_tokens: int, image: str | None = None) -> str:
+_MARKS = re.compile(r"<\|[^>]*\|>|</?think>|<unk>")  # the model's own punctuation, not words
+
+
+def _write(messages: list[dict], temperature: float, max_tokens: int, image: str | None = None):
+    """The reply, piece by piece as it is written."""
     msgs = [{"role": m["role"], "content": [m["content"]]} for m in messages]
     if image and msgs[-1]["role"] == "user":  # what the camera shows goes with the newest message
         from PIL import Image
@@ -84,11 +89,23 @@ def _write(messages: list[dict], temperature: float, max_tokens: int, image: str
         msgs[-1]["content"].insert(0, Image.open(io.BytesIO(base64.b64decode(image.split(",", 1)[-1]))).convert("RGB"))
     with _lock:
         t = time.time()
-        said = _model.chat(msgs=msgs, do_sample=True, temperature=temperature, max_new_tokens=max_tokens,
-                           enable_thinking=False, use_tts_template=False, generate_audio=False, max_slice_nums=1)
-        _free()
-    _log(f"reply written in {time.time() - t:.1f}s")
-    return said if isinstance(said, str) else "".join(said)
+        first = None
+        pieces = _model.chat(msgs=msgs, do_sample=True, temperature=temperature, max_new_tokens=max_tokens, stream=True,
+                             enable_thinking=False, use_tts_template=False, generate_audio=False, max_slice_nums=1)
+        pieces.timeout = 120  # if writing dies, do not wait for ever
+        try:
+            for piece in pieces:
+                piece = _MARKS.sub("", piece)
+                if piece:
+                    first = first or time.time() - t
+                    yield piece
+        except GeneratorExit:  # the listener left early: the model is still writing, so keep the lock until it is done
+            for _ in pieces:
+                pass
+            raise
+        finally:  # (the words must not be read again once they have ended: the model's stream would then wait for ever)
+            _free()
+    _log(f"reply written in {time.time() - t:.1f}s, first words after {first or 0:.1f}s")
 
 
 def _hear(audio: str) -> str:
@@ -118,6 +135,22 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _stream(self, pieces) -> None:
+        first = next(pieces, "")  # a failure before any words is still reported as one
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            for piece in itertools.chain([first], pieces):
+                chunk = json.dumps({"choices": [{"delta": {"content": piece}}]})
+                self.wfile.write(f"data: {chunk}\n\n".encode())
+                self.wfile.flush()
+            self.wfile.write(b"data: [DONE]\n\n")
+        except OSError:  # the app hung up: you said something newer
+            pass
+        finally:
+            pieces.close()
+
     def do_GET(self) -> None:
         if self.path not in ("/health", "/v1/models"):
             return self._send(404, "text/plain", b"not found")
@@ -134,9 +167,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/hear":
                 return self._send(200, "application/json", json.dumps({"text": _hear(data["audio"])}).encode())
             if self.path == "/v1/chat/completions":
-                said = _write(data["messages"], data.get("temperature", 0.7), data.get("max_tokens", 280), data.get("image"))
-                chunk = json.dumps({"choices": [{"delta": {"content": said}}]})
-                return self._send(200, "text/event-stream", f"data: {chunk}\n\ndata: [DONE]\n\n".encode())
+                return self._stream(_write(data["messages"], data.get("temperature", 0.7), data.get("max_tokens", 280), data.get("image")))
             self._send(404, "text/plain", b"not found")
         except Exception as exc:
             _log("ERROR", repr(exc))
