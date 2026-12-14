@@ -31,7 +31,13 @@ Open:
 Tried and rejected: Ditto face (mouth like a puppet), FlashHead Pro (6x slower than Lite), OpenBMB's 4-bit model (slower on Windows),
 Qwen3-TTS 0.6B (barely faster, drifts off-voice more). SoulX-LiveAct is too slow for one 5090.
 
-Tests: tests/smoke.py (starts the app if needed, one real chat turn). app/chat.py is split into llm, voice, prompts, memory, pronounce, speech_text.
+Tests: tests/text.py (spoken text, no models), tests/smoke.py (starts the app if needed, one real chat turn; takes over an open chat).
+app/chat.py is split into llm, voice, prompts, memory, pronounce, speech_text.
+
+Replies are streamed sentence by sentence (tags backup-before-streaming, backup-before-hearing-first). In ml/minicpm/server.py hearing pauses
+the writing, and /drop abandons a reply. Never read the model's word stream again after it ends: it waits for ever.
+Still open: noise can be transcribed as words ("Plop, plop, plop."); pauses between sentences on long replies; small-model repetition after interrupts.
+Chat screen: Mic and Camera on/off buttons, default devices only.
 
 Voices: the clip picked on the Voice screen (voice/selected.txt) is used alone; with none picked, voice/reference.wav as it is, else every recording.
 People: app/people.py recognises faces (OpenCV, CPU); data/people/<name>_<id>.json. Notes about an unrecognised person are not saved.

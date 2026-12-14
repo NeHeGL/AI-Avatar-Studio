@@ -65,6 +65,8 @@ def _llm_stream(system: str, history: list[dict], temperature: float | None = No
     except urllib.error.HTTPError as exc:
         if exc.code == 400 and b"context" in exc.read().lower():
             raise RuntimeError("That was too much for the chat model to hold in mind at once. Try again; the oldest part of the chat will be left out.") from exc
+        if exc.code == 503:
+            raise RuntimeError("The chat model is still starting. Give it a moment and say that again.") from exc
         raise RuntimeError(f"The chat brain refused the request ({exc.code}).") from exc
     except urllib.error.URLError as exc:
         raise RuntimeError("MiniCPM is not running yet. It may still be starting; if it never does, run install.bat.") from exc

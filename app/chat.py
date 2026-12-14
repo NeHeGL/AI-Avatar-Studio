@@ -461,7 +461,10 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
     except Exception as exc:  # surface to the page instead of a silent hang
         cancel.set()
         _log("ERROR", repr(exc))
-        yield _ev(type="error", message=f"{type(exc).__name__}: {exc}")
+        if getattr(exc, "code", None) == 503 or isinstance(exc, ConnectionError):  # a service restarting itself
+            yield _ev(type="error", message="The voice is restarting. Give it a moment and say that again.")
+        else:
+            yield _ev(type="error", message=str(exc) if isinstance(exc, RuntimeError) else f"{type(exc).__name__}: {exc}")
     finally:
         if cancel.is_set():
             _llm_drop(chain)
