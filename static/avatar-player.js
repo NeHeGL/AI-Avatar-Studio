@@ -1,4 +1,4 @@
-import { createVoiceChat } from "/static/voice-chat.js?v=67";
+import { createVoiceChat } from "/static/voice-chat.js?v=68";
 import { loadAvatarFace } from "/static/avatar-face.js?v=46";
 
 /**
@@ -38,7 +38,7 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
     </form>
     <audio id="avatar-audio" preload="auto"></audio>
     <div class="avatar-actions btn-row chat-buttons">
-      <button type="button" class="btn-primary" id="chat-mute" disabled>Mute mic</button>
+      <button type="button" class="btn-ghost" id="chat-mute" disabled>🎤 Mic on</button>
       <button type="button" class="btn-ghost" id="chat-camtoggle" disabled>Camera</button>
       <details class="chat-devices">
         <summary class="btn-ghost" title="Choose microphone and camera">⚙</summary>
@@ -269,7 +269,7 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
     const on = !!chat?.watching();
     camBtn.disabled = !chat;
     camBtn.textContent = on ? "📷 Camera on" : saved("camera") === "off" ? "🚫 Camera off" : "🚫 No camera";
-    camBtn.classList.toggle("cam-off", !on);
+    camBtn.classList.toggle("dev-off", !on);
     camBtn.title = on ? "Click to turn the camera off" : "Click to turn the camera on";
   }
   camBtn.addEventListener("click", async () => {
@@ -300,10 +300,18 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
   navigator.mediaDevices?.addEventListener?.("devicechange", () => !destroyed && chat && void listDevices());
 
   stageEl.querySelector("#back-profile")?.addEventListener("click", () => hooks.onBackProfile?.());
-  muteBtn?.addEventListener("click", () => {
+  muteBtn?.addEventListener("click", async () => {
     if (!chat) return;
-    chat.setMuted(!chat.muted);
-    muteBtn.textContent = chat.muted ? "Unmute mic" : "Mute mic";
+    muteBtn.disabled = true;
+    const off = !chat.muted;
+    muteBtn.textContent = off ? "🔇 Mic off" : "🎤 Mic on";
+    muteBtn.classList.toggle("dev-off", off);
+    try {
+      await chat.setMuted(off, saved("mic"));
+    } catch (e) {
+      statusEl.textContent = `Could not use the microphone: ${e.message || e}`;
+    }
+    muteBtn.disabled = false;
   });
   stageEl.querySelector("#chat-type")?.addEventListener("submit", (e) => {
     e.preventDefault();

@@ -1408,8 +1408,9 @@ body .subtitle:empty { display: none; }
 .chat-devices summary::-webkit-details-marker{display:none}
 .chat-devices-menu{position:absolute;bottom:calc(100% + .4rem);left:50%;transform:translateX(-50%);z-index:20;display:flex;flex-direction:column;gap:.6rem;width:17rem;padding:.8rem;text-align:left;font-size:.85rem;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:#1b1f2b;box-shadow:0 8px 24px rgba(0,0,0,.5)}
 .chat-devices-menu select{display:block;width:100%;margin-top:.25rem;padding:.35rem .4rem;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:#151821;color:inherit}
-#chat-camtoggle.cam-off{color:#ffb347;border-color:#ffb347}
+.chat-buttons .dev-off{color:#ffb347;border-color:#ffb347}
 /* one row of buttons, the same whether the camera is on or off */
 .btn-row.chat-buttons{justify-content:center;flex-wrap:nowrap;gap:.4rem}
 .chat-buttons>button,.chat-buttons summary{padding-left:.9rem;padding-right:.9rem;white-space:nowrap}
 #chat-camtoggle{min-width:9.6rem}
+#chat-mute{min-width:7.4rem}

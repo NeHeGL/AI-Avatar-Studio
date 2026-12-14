@@ -489,7 +489,10 @@ export function createVoiceChat(o) {
       if (!deviceId || e?.name === "NotAllowedError") throw e;
       next = await navigator.mediaDevices.getUserMedia({ audio });
     }
-    if (stopped) return next.getTracks().forEach((t) => t.stop());
+    if (stopped || muted) {
+      next.getTracks().forEach((t) => t.stop()); // switched off meanwhile: do not keep it open
+      return;
+    }
     micSource?.disconnect();
     stream?.getTracks().forEach((t) => t.stop());
     stream = next;
@@ -561,9 +564,17 @@ export function createVoiceChat(o) {
     sendText(text) {
       addWords(text);
     },
-    setMuted(m) {
+    /** The microphone off is really off: the device is let go, as the camera is. */
+    async setMuted(m, micId) {
       muted = m;
-      o.onStatus(m ? "Mic muted." : "Listening… just talk.");
+      if (m) {
+        drop();
+        micSource?.disconnect();
+        micSource = null;
+        stream?.getTracks().forEach((t) => t.stop());
+        stream = null;
+      } else await openMic(micId);
+      o.onStatus(m ? "Mic off. You can still type." : "Listening… just talk.");
     },
     get muted() {
       return muted;
