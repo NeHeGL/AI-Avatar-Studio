@@ -23,6 +23,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
+# Logs are UTF-8. Left alone, Windows writes them in its old character set, and printing what was heard or said then fails on any
+# letter outside it (another language, an emoji), which loses the reply.
+os.environ["PYTHONIOENCODING"] = "utf-8:replace"  # for the services started below
+for stream in (sys.stdout, sys.stderr):
+    if stream is not None:
+        stream.reconfigure(encoding="utf-8", errors="replace")
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
