@@ -3,7 +3,7 @@
  * -> your unanswered line -> reply (/api/chat/turn) -> streamed sentences of reply audio, played one after another.
  * It listens only on your turn, and (with a webcam) only to someone facing the screen whose mouth is moving.
  */
-import { createFaceWatch } from "/static/face-watch.js?v=4";
+import { createFaceWatch } from "/static/face-watch.js?v=5";
 
 const MOUTH_SHARE = 0.3; // of the camera's looks while a sound lasts, how many must show your mouth moving
 
@@ -532,10 +532,18 @@ export function createVoiceChat(o) {
       sink.connect(ctx.destination);
       await openMic(micId);
       await openCamera(cameraId);
+      // no microphone chosen: use the camera's own, so sound and picture come from the same place
+      if (!micId && watch?.groupId) {
+        const own = (await navigator.mediaDevices.enumerateDevices()).find(
+          (d) => d.kind === "audioinput" && d.groupId === watch.groupId && d.deviceId !== "default" && d.deviceId !== "communications");
+        if (own) await openMic(own.deviceId);
+      }
       nudgeTimer = setInterval(maybeNudge, 1000);
     },
     openMic,
     openCamera,
+    watching: () => !!watch,
+    micInUse: () => stream?.getAudioTracks()[0]?.getSettings().deviceId || "",
     /** Open the conversation: the model writes a proper hello for this person and this moment. */
     greet: async () => {
       try {

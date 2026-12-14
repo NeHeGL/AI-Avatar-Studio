@@ -107,6 +107,8 @@ export async function createFaceWatch(deviceId) {
     }, TICK_MS);
     return {
       ...tracker,
+      /** Which physical device this is: its microphone carries the same one. */
+      groupId: stream.getVideoTracks()[0]?.getSettings().groupId || "",
       /** False once it can no longer see: the camera was unplugged or tracking keeps failing. */
       working: () => failures < 30 && stream.getVideoTracks()[0]?.readyState === "live",
       /** One still from the camera (a JPEG data URL), for a model that can see; null before the camera delivers pictures. */

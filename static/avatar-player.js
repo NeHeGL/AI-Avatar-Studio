@@ -1,4 +1,4 @@
-import { createVoiceChat } from "/static/voice-chat.js?v=66";
+import { createVoiceChat } from "/static/voice-chat.js?v=67";
 import { loadAvatarFace } from "/static/avatar-face.js?v=46";
 
 /**
@@ -36,13 +36,17 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
       <input id="chat-input" type="text" placeholder="…or type a message" />
       <button type="submit" class="btn-ghost">Send</button>
     </form>
-    <div class="chat-devices">
-      <label>Microphone <select id="chat-mic" disabled></select></label>
-      <label>Camera <select id="chat-cam" disabled></select></label>
-    </div>
     <audio id="avatar-audio" preload="auto"></audio>
     <div class="avatar-actions btn-row" style="justify-content: center; flex-wrap: wrap; gap: 0.5rem;">
       <button type="button" class="btn-primary" id="chat-mute" disabled>Mute mic</button>
+      <button type="button" class="btn-ghost" id="chat-camtoggle" disabled>Camera</button>
+      <details class="chat-devices">
+        <summary class="btn-ghost" title="Choose microphone and camera">⚙ Devices</summary>
+        <div class="chat-devices-menu">
+          <label>Microphone <select id="chat-mic" disabled></select></label>
+          <label>Camera <select id="chat-cam" disabled></select></label>
+        </div>
+      </details>
       <button type="button" class="btn-ghost" id="back-profile">Back to profile settings</button>
     </div>
     </div>
@@ -256,15 +260,36 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
       if (sel.selectedIndex < 0) sel.selectedIndex = 0;
       sel.disabled = false;
     };
-    fill(micSel, "audioinput", [["", "System default"]], saved("mic"));
+    fill(micSel, "audioinput", [["", "Automatic (the camera's)"]], saved("mic"));
     fill(camSel, "videoinput", [["", "Default camera"], ["off", "No camera (microphone only)"]], saved("camera"));
+    showCamera();
   }
+  const camBtn = stageEl.querySelector("#chat-camtoggle");
+  function showCamera() {
+    const on = !!chat?.watching();
+    camBtn.disabled = !chat;
+    camBtn.textContent = on ? "📷 Camera on" : saved("camera") === "off" ? "🚫 Camera off" : "🚫 No camera";
+    camBtn.classList.toggle("cam-off", !on);
+    camBtn.title = on ? "Click to turn the camera off" : "Click to turn the camera on";
+  }
+  camBtn.addEventListener("click", async () => {
+    if (!chat) return;
+    camBtn.disabled = true;
+    if (chat.watching()) {
+      localStorage.setItem("avatar.camera.last", saved("camera"));
+      localStorage.setItem("avatar.camera", "off");
+    } else localStorage.setItem("avatar.camera", localStorage.getItem("avatar.camera.last") === "off" ? "" : localStorage.getItem("avatar.camera.last") || "");
+    await chat.openCamera(saved("camera"));
+    camSel.value = saved("camera");
+    showCamera();
+  });
   const pick = (sel, kind, open) =>
     sel.addEventListener("change", async () => {
       localStorage.setItem(`avatar.${kind}`, sel.value);
       sel.disabled = true;
       try {
         await chat?.[open](sel.value);
+        showCamera();
       } catch (e) {
         statusEl.textContent = `Could not use that device: ${e.message || e}`;
       }
