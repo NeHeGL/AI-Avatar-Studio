@@ -1,4 +1,4 @@
-import { createVoiceChat } from "/static/voice-chat.js?v=71";
+import { createVoiceChat } from "/static/voice-chat.js?v=72";
 import { loadAvatarFace } from "/static/avatar-face.js?v=46";
 
 /**
@@ -38,17 +38,9 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
     </form>
     <audio id="avatar-audio" preload="auto"></audio>
     <div class="avatar-actions btn-row chat-buttons">
-      <button type="button" class="btn-ghost" id="chat-mute" disabled><span class="dev-ico">🎤</span> Mic on</button>
-      <button type="button" class="btn-ghost" id="chat-camtoggle" disabled>Camera</button>
-      <details class="chat-devices">
-        <summary class="btn-ghost" title="Choose microphone and camera">⚙</summary>
-        <div class="chat-devices-menu">
-          <label>Microphone <select id="chat-mic" disabled></select></label>
-          <label>Camera <select id="chat-cam" disabled></select></label>
-        </div>
-      </details>
+      <label class="dev-pick" title="Microphone"><span class="dev-ico">🎤</span><select id="chat-mic" aria-label="Microphone" disabled></select></label>
+      <label class="dev-pick" title="Camera"><span class="dev-ico">📷</span><select id="chat-cam" aria-label="Camera" disabled></select></label>
       <button type="button" class="btn-ghost" id="back-profile">Back to settings</button>
-    </div>
     </div>
     </div>
   `;
@@ -65,7 +57,6 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
   }
   const audio = stageEl.querySelector("#avatar-audio");
   const statusEl = stageEl.querySelector("#avatar-status");
-  const muteBtn = stageEl.querySelector("#chat-mute");
   const logEl = stageEl.querySelector("#chat-log");
   const meterBar = stageEl.querySelector("#chat-meter-bar");
   const meterThr = stageEl.querySelector("#chat-meter-thr");
@@ -180,7 +171,6 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
         onSuperseded: () => {
           audio.pause();
           statusEl.textContent = "Chat moved to another window — close the extra avatar tabs, then reload this one.";
-          muteBtn.disabled = true;
         },
         onStatus: (t) => {
           if (destroyed) return;
@@ -230,7 +220,6 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
       await chat.start(saved("mic"), saved("camera"));
       await listDevices();
       statusEl.classList.remove("attention"); // the microphone was allowed
-      muteBtn.disabled = false;
       avatarFace = await avatarFaceReady;
       if (!avatarFace) statusEl.textContent = "No photo-real face for this person yet (showing the still photo); the voice chat still works.";
       await chat.greet();
@@ -269,28 +258,15 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
       if (sel.selectedIndex < 0) sel.selectedIndex = 0;
       sel.disabled = false;
     };
-    fill(micSel, mics, defaultMic, [], saved("mic"));
-    fill(camSel, cams, cams[0], [new Option("No camera (microphone only)", "off")], saved("camera"));
-    showCamera();
+    fill(micSel, mics, defaultMic, [new Option("No microphone", "off")], saved("mic"));
+    fill(camSel, cams, cams[0], [new Option("No camera", "off")], saved("camera"));
+    showOff();
   }
-  const camBtn = stageEl.querySelector("#chat-camtoggle");
-  function showCamera() {
-    const on = !!chat?.watching();
-    camBtn.disabled = !chat;
-    camBtn.innerHTML = `<span class="dev-ico">📷</span> ${on ? "Camera on" : saved("camera") === "off" ? "Camera off" : "No camera"}`;
-    camBtn.classList.toggle("dev-off", !on);
-    camBtn.title = on ? "Click to turn the camera off" : "Click to turn the camera on";
+  // a device that is off (or missing) shows its icon crossed out
+  function showOff() {
+    micSel.closest("label").classList.toggle("dev-off", micSel.value === "off");
+    camSel.closest("label").classList.toggle("dev-off", !chat?.watching());
   }
-  camBtn.addEventListener("click", async () => {
-    if (!chat) return;
-    camBtn.disabled = true;
-    if (chat.watching()) {
-      localStorage.setItem("avatar.camera.last", saved("camera"));
-      localStorage.setItem("avatar.camera", "off");
-    } else localStorage.setItem("avatar.camera", localStorage.getItem("avatar.camera.last") === "off" ? "" : localStorage.getItem("avatar.camera.last") || "");
-    await chat.openCamera(saved("camera"));
-    await listDevices();
-  });
   const pick = (sel, kind, open) =>
     sel.addEventListener("change", async () => {
       localStorage.setItem(`avatar.${kind}`, sel.value);
@@ -308,19 +284,6 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
   navigator.mediaDevices?.addEventListener?.("devicechange", () => !destroyed && chat && void listDevices());
 
   stageEl.querySelector("#back-profile")?.addEventListener("click", () => hooks.onBackProfile?.());
-  muteBtn?.addEventListener("click", async () => {
-    if (!chat) return;
-    muteBtn.disabled = true;
-    const off = !chat.muted;
-    muteBtn.innerHTML = `<span class="dev-ico">🎤</span> Mic ${off ? "off" : "on"}`;
-    muteBtn.classList.toggle("dev-off", off);
-    try {
-      await chat.setMuted(off, saved("mic"));
-    } catch (e) {
-      statusEl.textContent = `Could not use the microphone: ${e.message || e}`;
-    }
-    muteBtn.disabled = false;
-  });
   stageEl.querySelector("#chat-type")?.addEventListener("submit", (e) => {
     e.preventDefault();
     const input = stageEl.querySelector("#chat-input");

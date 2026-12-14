@@ -478,9 +478,26 @@ export function createVoiceChat(o) {
   }
 
   let micSource = null;
+  let micWanted = ""; // the latest choice: an earlier one that opens late is let go
 
-  /** Listen with this microphone ("" or one that has gone: the system's own choice). Switching keeps the conversation going. */
+  /** Listen with this microphone ("" or one that has gone: the system's own choice; "off": none, the device is let go).
+   *  Switching keeps the conversation going. */
   async function openMic(deviceId) {
+    micWanted = deviceId;
+    muted = deviceId === "off";
+    lastState = "";
+    const release = () => {
+      micSource?.disconnect();
+      micSource = null;
+      stream?.getTracks().forEach((t) => t.stop());
+      stream = null;
+    };
+    if (muted) {
+      drop();
+      release();
+      o.onStatus("Mic off. You can still type.");
+      return;
+    }
     const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
     let next;
     try {
@@ -489,12 +506,11 @@ export function createVoiceChat(o) {
       if (!deviceId || e?.name === "NotAllowedError") throw e;
       next = await navigator.mediaDevices.getUserMedia({ audio });
     }
-    if (stopped || muted) {
-      next.getTracks().forEach((t) => t.stop()); // switched off meanwhile: do not keep it open
+    if (stopped || micWanted !== deviceId) {
+      next.getTracks().forEach((t) => t.stop());
       return;
     }
-    micSource?.disconnect();
-    stream?.getTracks().forEach((t) => t.stop());
+    release();
     stream = next;
     micSource = ctx.createMediaStreamSource(stream);
     micSource.connect(node);
@@ -566,21 +582,6 @@ export function createVoiceChat(o) {
     },
     sendText(text) {
       addWords(text);
-    },
-    /** The microphone off is really off: the device is let go, as the camera is. */
-    async setMuted(m, micId) {
-      muted = m;
-      if (m) {
-        drop();
-        micSource?.disconnect();
-        micSource = null;
-        stream?.getTracks().forEach((t) => t.stop());
-        stream = null;
-      } else await openMic(micId);
-      o.onStatus(m ? "Mic off. You can still type." : "Listening… just talk.");
-    },
-    get muted() {
-      return muted;
     },
     stop() {
       stopped = true;
