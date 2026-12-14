@@ -8,6 +8,18 @@
 
 I made this because I wanted to bring people back from the dead, even just for a conversation. It could be a parent or grandparent who has passed, or you: sit down and talk to yourself, or to the person you used to be. You tell it about the person, give it their face and their voice, and it tries to be them: it knows their family, their stories, how they talked, and it answers out loud, with their face, in their voice.
 
+## New in this version
+
+**The engine has been replaced, and it now needs a 32 GB graphics card.**
+
+- **One model hears, sees and replies.** MiniCPM-o 4.5 takes over from the separate speech-to-text and chat models. It listens to your voice itself and can look at you through the camera while you talk.
+- **Much faster speech.** Speech is now made about 3 to 4 times faster than it plays. Before, it took about twice as long to make as to play.
+- **Why the voice is still Qwen3-TTS.** MiniCPM can speak too, but in our listening the Qwen3-TTS voices sounded far more like the person. So MiniCPM does the thinking and Qwen3-TTS does the talking.
+- **Smoother face.** Each sentence now carries on from where the last one ended, which cuts down the jumps.
+- **Remembers people.** It recognises faces, greets people by name, and corrects what it learned when you correct it.
+- **More natural talk.** Fewer questions back at you and less repeating itself.
+- **Cleaner shutdown.** Closing the window stops everything.
+
 ## What it does
 
 - **Learns the person.** A Facts page holds everything you know about them (birthday, family, interests, how their name is pronounced, how they spoke). The avatar uses it in conversation and works out how the person comes across from what you wrote.
@@ -18,6 +30,17 @@ I made this because I wanted to bring people back from the dead, even just for a
 - **Voices.** Read a short passage aloud or upload a clip (up to **5 recordings** per person). Click a recording to build the voice from that one alone; its play button just plays it. How close the voice gets depends on the recording.
 - **Talks back.** You speak (or type), it listens, thinks, and answers with synthesized speech and a lip-synced video of the face.
 - **Private.** Every model runs on your own PC. Profiles live in `data/profiles/<name>/` and are never part of the repository.
+
+## Your first avatar
+
+No people, photos or recordings come with the program. You add your own:
+
+1. Start the app and enter a name.
+2. Add a photo (webcam or upload): a clear, front-facing photo with open eyes works best.
+3. Add a voice: read the passage aloud, or upload a clean recording of about 30 seconds.
+4. Write what you know about the person on the Facts page, then start talking.
+
+Only use the face and voice of people you have the right to use. What you add stays in `data/` on your PC and is left out of git.
 
 ## Keeping it interactive
 
@@ -31,7 +54,7 @@ A conversation feels dead if every reply has a pause in front of it, so a lot of
 
 ## Hardware
 
-An NVIDIA card with **32 GB** of graphics memory (developed on an RTX 5090), Windows 10/11, about **50 GB** of free disk space. Smaller cards are not supported.
+An NVIDIA card with **32 GB** of graphics memory (developed on an RTX 5090), Windows 10/11, about **50 GB** of free disk space. Smaller cards are not supported: it has not been tried on a 24 GB card.
 
 MiniCPM, the voice and the face share the card. Choose how MiniCPM is loaded by which launcher you start:
 
