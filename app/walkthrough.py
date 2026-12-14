@@ -30,7 +30,7 @@ def check_name(name: str) -> dict:
             "message": "I see a user with this name already exists, is this you?",
             "profile_summary": profile_summary(collision),
         }
-    return {"status": "new", "message": "Nice to meet you. Let's build your profile."}
+    return {"status": "new", "message": "Let's build the new profile."}
 
 
 def profile_summary(profile: UserProfile) -> dict:

@@ -74,14 +74,13 @@ export async function runSetupPipeline(ctx, opts = {}) {
 
   if (!skipFinish) {
     setPhaseLabels(phaseLabel, statusHint, "Done", "");
-    const first = state.canonicalName.split(/\s+/)[0] || state.canonicalName;
     transition(
       root,
       `
       <section class="step-card step-card--center">
         <p class="step-eyebrow">All set</p>
-        <h2 class="step-title">Nice to meet you, ${ctx.escapeHtml(first)}</h2>
-        <p class="step-copy">We'll save your profile and bring your avatar to life.</p>
+        <h2 class="step-title">Your new profile has been created</h2>
+        <p class="step-copy">Continue to bring the avatar to life.</p>
         <div class="step-actions step-actions--solo">
           <button type="button" class="btn-primary" id="ob-save">Continue</button>
         </div>

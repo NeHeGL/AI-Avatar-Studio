@@ -488,7 +488,7 @@ import {
   runSetupPipeline,
   setOnboardingView,
   setPhaseLabels,
-} from "/static/onboarding-flow.js?v=29";
+} from "/static/onboarding-flow.js?v=30";
 
 /** Startup screen: the chat brain, ears, speech engine and video animation load once, here, so everything is ready when a person is picked. */
 const STARTUP_ROWS = [
