@@ -26,7 +26,9 @@ def normalize_name_key(name: str) -> str:
 
 def folder_name(name: str) -> str:
     """Folder for a person: the normalized name with spaces as underscores ("jane doe" -> "jane_doe")."""
-    return normalize_name_key(name).replace(" ", "_")
+    # A name is never a path: without this, one with "../" in it would read and write outside the people folder.
+    safe = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "", normalize_name_key(name)).strip(" .")
+    return safe.replace(" ", "_") or "_"
 
 
 def profile_dir(name: str) -> Path:

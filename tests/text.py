@@ -42,4 +42,9 @@ check(drop_extra_name("Your name is Jeff.", "Jeff Molofee", ["Hello Jeff."]), "Y
 words = lambda t: re.findall(r"[a-z0-9]+", t.lower())  # noqa: E731
 long = "Well, here is the thing: we went out, we saw the boats, and then we came home because it was getting late and dark. Yes. No."
 check(words(" ".join(spoken(long))), words(long))
+from app.storage import PROFILES_DIR, profile_dir  # noqa: E402
+
+for name in ("../../secrets", "..", "a/b\\c", "C:\\Windows", "  ", "jane doe."):
+    check(profile_dir(name).parent, PROFILES_DIR)
+check(profile_dir("Franklin D. Roosevelt").name, "franklin_d._roosevelt")
 print("PASS: text")

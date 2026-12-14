@@ -134,6 +134,10 @@ def _voice_reference(canonical_name: str) -> tuple[str, Path | None, str, str]:
 
 
 def start(canonical_name: str) -> dict:
+    from app.storage import profile_dir
+
+    if not profile_dir(canonical_name).is_dir():  # asking about someone who is not there must not create them
+        return {"status": "error", "message": "There is nobody by that name yet."}
     display, ref, notes, key = _voice_reference(canonical_name)
     if ref is None:
         from app.storage import voice_dir as _vd
