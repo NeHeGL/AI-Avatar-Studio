@@ -148,9 +148,14 @@ def prepare(source: Path) -> dict:
 
 
 # ---------------------------------------------------------------- rendering
-def _frames_for(wav_path: str, crop_png: Path, tail_s: float = 0.0, seed: int = SEED) -> list[np.ndarray]:
-    """FlashHead's streaming loop for one utterance -> list of 512x512 RGB uint8 frames."""
+def _frames_for(wav_path: str, crop_png: Path, tail_s: float = 0.0, seed: int = SEED, start: list[np.ndarray] | None = None) -> list[np.ndarray]:
+    """FlashHead's streaming loop for one utterance -> list of 512x512 RGB uint8 frames. `start`: the last frames on screen, to move on from
+    (without it the motion starts from the photo). Who the face is always comes from the photo, so it does not drift."""
     get_base_data(PIPE, cond_image_path_or_dir=str(crop_png), base_seed=seed, use_face_crop=False)
+    if start is not None:
+        x = torch.from_numpy(np.stack(start)).to(PIPE.device).permute(3, 0, 1, 2)[None].to(PIPE.param_dtype) / 127.5 - 1.0
+        with torch.no_grad():
+            PIPE.latent_motion_frames = PIPE.vae.encode(x)
     p = get_infer_params()
     sr, fps, frame_num = p["sample_rate"], p["tgt_fps"], p["frame_num"]
     motion = p["motion_frames_num"]
@@ -175,7 +180,12 @@ def _frames_for(wav_path: str, crop_png: Path, tail_s: float = 0.0, seed: int = 
     return list(np.concatenate(out, axis=0))
 
 
-def render_reply(wav_bytes: bytes, source: Path, out_mp4: Path) -> float:
+# where the last sentence of a reply that is still going left the face: (reply id, sentence number, its last frames)
+_left: tuple[str, int, list[np.ndarray]] | None = None
+
+
+def render_reply(wav_bytes: bytes, source: Path, out_mp4: Path, chain: str = "", index: int = 0, more: bool = False) -> float:
+    global _left
     TMP.mkdir(parents=True, exist_ok=True)
     stem = f"fh_{os.getpid()}_{int(time.time() * 1000)}"
     wav = TMP / f"{stem}.wav"
@@ -184,10 +194,17 @@ def render_reply(wav_bytes: bytes, source: Path, out_mp4: Path) -> float:
     t0 = time.time()
     try:
         prep = prepare(source)
-        frames = _frames_for(str(wav), prep["crop_png"], tail_s=TAIL_S)
+        start = _left[2] if _left and _left[:2] == (chain, index - 1) else None
+        frames = _frames_for(str(wav), prep["crop_png"], tail_s=0.0 if more else TAIL_S, start=start)
+        if more:  # the next sentence follows: end with the speech, not with the padding up to the model's block length
+            import soundfile as sf
+
+            frames = frames[: max(PIPE.motion_frames_num, int(np.ceil(sf.info(str(wav)).duration * 25)))]
+        _left = (chain, index, [f.copy() for f in frames[-PIPE.motion_frames_num:]]) if more else None
         rest = np.array(Image.open(prep["crop_png"].parent / "talk_rest.jpg").convert("RGB")).astype(np.float32)
-        # start exactly on the rest frame and land exactly back on it, so a reply can follow any other clip without a visible join
-        frames = _ease(frames, rest, n_in=EASE_IN_FRAMES, n_out=min(EASE_FRAMES, len(frames)))
+        # a reply starts exactly on the rest frame and lands exactly back on it, so it joins the waiting animations; between its sentences
+        # the face just carries on
+        frames = _ease(frames, rest, n_in=0 if start is not None else EASE_IN_FRAMES, n_out=0 if more else min(EASE_FRAMES, len(frames)))
         proc = subprocess.Popen(
             ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "512x512", "-r", "25", "-i", "-",
              "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "17", "-bf", "0", str(silent)],
@@ -278,6 +295,7 @@ def build_bank(source: Path, count: int = BANK_COUNT, seconds: float = BANK_SECO
             sf.write(wav, (rng.standard_normal(int(seconds * 16000)) * 0.0008).astype(np.float32), 16000)
             with LOCK:
                 frames = _frames_for(str(wav), prep["crop_png"], seed=1000 + i)
+                torch.cuda.empty_cache()
             wav.unlink(missing_ok=True)
             frames = _ease(frames, rest)
             name = f"calm_{i:03d}"
@@ -345,18 +363,17 @@ def prepare_person(source: str):
 
 
 @app.post("/render")
-async def render(request: Request, source: str, out: str):
+async def render(request: Request, source: str, out: str, chain: str = "", index: int = 0, more: int = 0):
     data = await request.body()  # the speech, as WAV
     import asyncio
 
     def work():
         with LOCK:
-            return render_reply(data, Path(source), Path(out))
+            return render_reply(data, Path(source), Path(out), chain, index, bool(more))
 
     try:
         secs = await asyncio.to_thread(work)
-        if LEAN:
-            torch.cuda.empty_cache()
+        torch.cuda.empty_cache()  # about 2 GB of scratch memory: the talking model on the same card needs it more
         return {"ok": True, "path": out, "seconds": round(secs, 2)}
     except Exception as e:  # the app falls back to the animated face on any failure
         return JSONResponse({"ok": False, "error": str(e)[:300]}, status_code=500)
@@ -376,8 +393,7 @@ if __name__ == "__main__":
 
         sf.write(warm, np.zeros(16000, dtype=np.float32), 16000)
         _frames_for(str(warm), next(ROOT.glob("data/profiles/*/cache/face/talk_crop.png"), None) or Path(FH / "examples" / "girl.png"))
-        if LEAN:
-            torch.cuda.empty_cache()  # small cards only: hand back scratch memory the warm-up left behind
+        torch.cuda.empty_cache()  # hand back the scratch memory the warm-up left behind
         print("warm-up done", flush=True)
     except Exception as e:  # not fatal: the first reply just takes longer
         print("warm-up skipped:", e, flush=True)

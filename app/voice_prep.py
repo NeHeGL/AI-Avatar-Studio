@@ -18,6 +18,18 @@ PINNED = "reference.wav"  # a clip the person put here is used exactly as it is 
 GAP_SEC = 0.25  # pauses shorter than this inside speech are kept as part of the same stretch
 
 
+SELECTED = "selected.txt"  # the clip picked on the Voice screen (its file name); the voice is then made from that one alone
+
+
+def selected(vdir: Path) -> str:
+    """The picked clip's name, or "" when none is picked (or the picked one has been deleted)."""
+    try:
+        name = (vdir / SELECTED).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+    return name if name and (vdir / name).is_file() else ""
+
+
 def _recordings(vdir: Path) -> list[Path]:
     return sorted(
         p for p in vdir.iterdir() if p.is_file() and not p.name.startswith("_") and p.name.lower() != PINNED and p.suffix.lower() in {".wav", ".webm", ".ogg", ".mp3", ".m4a", ".flac"}
@@ -92,10 +104,11 @@ def build_reference(vdir: Path, load_audio) -> dict | None:
 
     import soundfile as sf
 
+    pick = selected(vdir)
     pinned = vdir / PINNED
-    if pinned.exists():
+    if pinned.exists() and pick.lower() in ("", PINNED):
         return {"path": pinned, "seconds": 0.0, "speech_seconds": 0.0, "sources": [PINNED], "rebuilt": False, "pinned": True}
-    files = _recordings(vdir)
+    files = [vdir / pick] if pick else _recordings(vdir)
     out, meta = vdir / "_ref.wav", vdir / "_ref.json"
     fp = _fingerprint(files)
     try:

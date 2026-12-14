@@ -58,7 +58,7 @@ export async function runSetupPipeline(ctx, opts = {}) {
   if (needVoice) {
     setPhaseLabels(phaseLabel, statusHint, "", "");
     // Like the photo: read the lines aloud, upload an audio clip, or skip for now.
-    const { runVoiceStep } = await import("/static/voice-capture.js?v=12");
+    const { runVoiceStep } = await import("/static/voice-capture.js?v=14");
     const voiceResult = await runVoiceStep(root, state.canonicalName, api, { skippable: true });
     if (voiceResult?.profile) state.profile = voiceResult.profile;
   }

@@ -231,7 +231,7 @@ export function createVoiceChat(o) {
                   lineShown = true;
                 }
                 if (Number.isFinite(secs) && secs > 0) voiceTimer = setTimeout(voiceDone, secs * 1000 + 150);
-              });
+              }, ev.more);
             } finally {
               voiceDone();
               spokenOut();

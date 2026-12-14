@@ -287,8 +287,17 @@ export async function loadAvatarFace(stageEl, profile, opts = {}) {
   let runGen = 0; // bumped when you say something newer: a sentence that has not started yet is never started
   function cancelPending() {
     runGen++;
+    if (!current && mainActive) rest(); // holding between sentences for one that will not come now
   }
-  function run({ videoUrl, voiceUrl, maxMs, label, onStart }) {
+  /** Hand the screen back to the waiting animations. */
+  function rest() {
+    release(false);
+    clearTimeout(resumeTimer);
+    mainActive = false;
+    bankVideo.style.opacity = "0";
+    tickBank();
+  }
+  function run({ videoUrl, voiceUrl, maxMs, label, onStart, more }) {
     const gen = runGen;
     mainActive = true;
     clearTimeout(bankTimer);
@@ -312,16 +321,12 @@ export async function loadAvatarFace(stageEl, profile, opts = {}) {
         if (voiceUrl.startsWith("blob:")) URL.revokeObjectURL(voiceUrl);
         current = null;
         mainIdleSince = Date.now();
-        if (bankOn()) {
-          // hold the last frame briefly, then clear it so the waiting animations show
-          clearTimeout(fadeTimer);
+        clearTimeout(fadeTimer);
+        // the last sentence ends on the rest frame: the waiting animations take over. Before that the face is mid-movement and the next
+        // sentence carries on from exactly there, so it is held (the watchdog lets go if that sentence never comes)
+        if (bankOn() && (!more || gen !== runGen)) {
           fadeTimer = setTimeout(() => {
-            if (current) return;
-            release(false);
-            clearTimeout(resumeTimer);
-            mainActive = false;
-            bankVideo.style.opacity = "0";
-            tickBank();
+            if (!current) rest();
           }, 500);
         }
         resolve(ok);
@@ -370,9 +375,9 @@ export async function loadAvatarFace(stageEl, profile, opts = {}) {
     return current;
   }
 
-  function playReply(videoUrl, blob, onStart) {
-    if (current) return current.then(() => playReply(videoUrl, blob, onStart));
-    return run({ videoUrl, voiceUrl: URL.createObjectURL(blob), maxMs: 90000, label: "reply", onStart });
+  function playReply(videoUrl, blob, onStart, more = false) {
+    if (current) return current.then(() => playReply(videoUrl, blob, onStart, more));
+    return run({ videoUrl, voiceUrl: URL.createObjectURL(blob), maxMs: 90000, label: "reply", onStart, more });
   }
 
   /** Hide the reply layers (used when no video was available for a sentence: the voice plays over the still picture). */

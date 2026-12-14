@@ -1,5 +1,5 @@
-import { createVoiceChat } from "/static/voice-chat.js?v=62";
-import { loadAvatarFace } from "/static/avatar-face.js?v=45";
+import { createVoiceChat } from "/static/voice-chat.js?v=63";
+import { loadAvatarFace } from "/static/avatar-face.js?v=46";
 
 /**
  * The chat avatar: the person's photo with its waiting animations and lip-sync reply videos, plus the voice chat.
@@ -77,7 +77,7 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
 
   /** Play one spoken sentence: a video of the person saying it when there is one, otherwise just the voice. */
   let clipGen = 0; // bumped when you say something newer: sentences still waiting their turn are never played
-  async function playClip(blob, videoUrl = "", onSpeak = null) {
+  async function playClip(blob, videoUrl = "", onSpeak = null, more = false) {
     if (destroyed) return;
     const gen = clipGen;
     await avatarFace?.whenIdle();
@@ -86,7 +86,7 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
       const played = await avatarFace.playReply(videoUrl, blob, (secs) => {
         statusEl.textContent = "Speaking…" + chatVoiceFoot; // only now: its voice has really started
         onSpeak?.(secs);
-      });
+      }, more);
       // a reply video is single-use: once it has played, the server throws it away
       setTimeout(() => {
         fetch("/api/chat/reply-played", {

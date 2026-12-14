@@ -1,0 +1,7 @@
+# The fast Qwen3-TTS engine, in its own environment (it needs a newer transformers than the app). Without ml/voice/.venv the app
+# makes the voice itself, about eight times slower.
+#   uv venv -p 3.11 ml/voice/.venv
+#   uv pip install -p ml/voice/.venv torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+#   uv pip install -p ml/voice/.venv -r ml/voice/requirements.txt
+faster-qwen3-tts==0.5.4
+transformers==5.15.1

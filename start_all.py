@@ -69,6 +69,11 @@ if os.environ.get("AVATAR_ENGINE", "").strip().lower() == "minicpm":
     CHILDREN[0] = ("minicpm", MINICPM / ".venv" / "Scripts" / "python.exe", [MINICPM / "server.py"], "minicpm.out.log",
                    MINICPM / "model" / "config.json")
 
+# Qwen's voice in its faster form, when it is installed (ml/voice) and MiniCPM is not doing the speaking
+VOICE = ROOT / "ml" / "voice"
+if not (os.environ.get("AVATAR_ENGINE", "").strip().lower() == "minicpm" and os.environ.get("AVATAR_MINICPM_VOICE", "").strip().lower() == "minicpm"):
+    CHILDREN.append(("voice", VOICE / ".venv" / "Scripts" / "python.exe", [VOICE / "server.py"], "voice.out.log", VOICE / "server.py"))
+
 # ---- a Windows job object: when this process ends for any reason, everything in the job is closed too ----
 
 

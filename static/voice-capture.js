@@ -253,11 +253,11 @@ export async function runVoiceStep(root, canonicalName, api, opts = {}) {
       wrap.className = "card photo-card voice-step";
       wrap.innerHTML = `
         <h2>Voice Scan</h2>
-        ${clips.length ? `<p class="photo-label">Your recordings. Click one to listen to it.</p>
+        ${clips.length ? `<p class="photo-label">Your recordings. Click one to use it for the voice, or its play button to listen.</p>
         <div class="photo-gallery" style="--n:${clips.length}">${clips
           .map(
-            (c, i) => `<div class="photo-thumb voice-tile" data-url="${esc(c.url)}" data-name="${esc(c.name)}" title="Play">
-              <span class="voice-play"></span>
+            (c, i) => `<div class="photo-thumb voice-tile${c.selected ? " active" : ""}" data-url="${esc(c.url)}" data-name="${esc(c.name)}" title="${c.selected ? "In use" : "Use this voice"}">
+              <button type="button" class="voice-play" title="Play"></button>
               <span class="voice-tile-title">${c.locked ? "Locked voice" : `Recording ${i + 1}`}</span>
               <span class="voice-tile-len">${c.seconds ? `${c.seconds} s` : ""}</span>
               <span class="voice-tile-date">${stamp(c.recorded)}</span>
@@ -315,8 +315,8 @@ export async function runVoiceStep(root, canonicalName, api, opts = {}) {
       const clear = () => wrap.querySelectorAll(".voice-tile").forEach((x) => x.classList.remove("playing"));
       player.onended = clear;
       wrap.querySelectorAll(".voice-tile").forEach((tile) => {
-        tile.onclick = (e) => {
-          if (e.target.closest(".photo-del")) return;
+        tile.querySelector(".voice-play").onclick = (e) => {
+          e.stopPropagation(); // listening is not choosing
           if (playing === tile && !player.paused) {
             player.pause();
             clear();
@@ -327,6 +327,14 @@ export async function runVoiceStep(root, canonicalName, api, opts = {}) {
           player.src = tile.dataset.url;
           player.play().catch(() => {});
           tile.classList.add("playing");
+        };
+      });
+      wrap.querySelectorAll(".voice-tile").forEach((tile) => {
+        tile.onclick = async (e) => {
+          if (e.target.closest(".photo-del")) return;
+          const out = await api("/api/voice/select", { canonical_name: canonicalName, name: tile.dataset.name });
+          if (out.profile) profile = out.profile;
+          show();
         };
       });
       wrap.querySelectorAll(".photo-del").forEach((b) => {

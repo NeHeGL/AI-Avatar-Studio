@@ -223,12 +223,32 @@ def voice_list(canonical_name: str) -> dict:
     from app.walkthrough import media_url
 
     d = voice_dir(canonical_name)
+    from app.voice_prep import PINNED, selected
+
     rows = []
+    pick = selected(d) or (PINNED if (d / PINNED).is_file() else "")  # with nothing picked, a locked voice is the one in use
     if d.is_dir():
         for f in sorted(d.iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
             if f.is_file() and not f.name.startswith("_") and f.suffix.lower() in _AUDIO_EXT:
-                rows.append({"name": f.name, "url": media_url(str(f)), "seconds": _seconds(f), "locked": f.name.lower() == "reference.wav", "recorded": int(f.stat().st_mtime)})
+                rows.append({"name": f.name, "url": media_url(str(f)), "seconds": _seconds(f), "locked": f.name.lower() == "reference.wav", "selected": f.name.lower() == pick.lower(), "recorded": int(f.stat().st_mtime)})
+    if len(rows) == 1:
+        rows[0]["selected"] = True  # the only clip is the voice: show it that way
     return {"status": "ok", "clips": rows, "profile": profile_summary(get_working_profile(canonical_name))}
+
+
+def voice_select(canonical_name: str, name: str) -> dict:
+    """Make the voice from this clip alone. Picking the clip that is already picked goes back to using them all."""
+    from app.voice_prep import SELECTED, selected
+
+    d = voice_dir(canonical_name)
+    f = d / Path(name).name
+    if not f.is_file() or f.name.startswith("_") or f.suffix.lower() not in _AUDIO_EXT:
+        return {"status": "error", "message": "That clip is not in this profile."}
+    if selected(d) == f.name:
+        (d / SELECTED).unlink()
+    else:
+        (d / SELECTED).write_text(f.name, encoding="utf-8")
+    return voice_list(canonical_name)
 
 
 def voice_delete(canonical_name: str, name: str) -> dict:

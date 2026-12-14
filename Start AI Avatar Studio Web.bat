@@ -28,7 +28,7 @@ if defined NEED (
 )
 
 echo Closing any old AI Avatar Studio servers first...
-powershell -NoProfile -Command "foreach($p in 8765,8770,8771,8772,8773){Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }}"
+powershell -NoProfile -Command "foreach($p in 8765,8770,8771,8772,8773,8774){Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }}"
 timeout /t 2 /nobreak >nul
 echo Starting AI Avatar Studio (it opens in a moment)...
 rem The server runs hidden (no console window); its log is data\_server.log. Use "Stop AI Avatar Studio.bat" to close it.

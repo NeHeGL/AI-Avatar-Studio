@@ -57,6 +57,7 @@ ml/minicpm/model/
 ml/minicpm/model-4bit*/
 ml/minicpm/.venv*/
 ml/minicpm/.venv/
+ml/voice/.venv/
 comni/
 voice-test/
 

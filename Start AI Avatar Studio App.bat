@@ -7,9 +7,12 @@ cd /d "%~dp0"
 set AVATAR_WINDOW=app
 set AVATAR_LLM_MODE=relaxed
 
-:: MiniCPM-o 4.5 hears, sees, replies and speaks. It is compressed as it loads when BITS is 8 or 4 (16 = the model as downloaded).
+:: MiniCPM-o 4.5 hears, sees and replies; Qwen3-TTS speaks. MiniCPM is compressed as it loads when BITS is 8 or 4 (16 = the model as downloaded).
 set AVATAR_ENGINE=minicpm
-set AVATAR_MINICPM_VOICE=minicpm
+:: (set it to minicpm to let MiniCPM speak instead)
+set AVATAR_MINICPM_VOICE=
+:: the face model compressed to 4-bit: about 2 GB less graphics memory
+set AVATAR_FACE_BITS=4
 if not defined AVATAR_MINICPM_BITS set AVATAR_MINICPM_BITS=16
 
 :: -- Python environment missing? Set it up first. (The chat brain, video renderer and models are then downloaded by the app itself, with progress on its start screen.)
@@ -33,7 +36,7 @@ if defined NEED (
 )
 
 echo Closing any old AI Avatar Studio servers first...
-powershell -NoProfile -Command "foreach($p in 8765,8770,8771,8772,8773){Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }}"
+powershell -NoProfile -Command "foreach($p in 8765,8770,8771,8772,8773,8774){Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }}"
 timeout /t 2 /nobreak >nul
 echo Starting AI Avatar Studio (it opens in a moment)...
 rem The server runs hidden (no console window); its log is data\_server.log. Use "Stop AI Avatar Studio.bat" to close it.

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import base64
 import io
+import difflib
 import json
 import os
 import queue
@@ -104,6 +105,9 @@ def partial_text(audio_base64: str) -> str:
 
 # The voice: Qwen3-TTS 1.7B (voice cloning), loaded in this process
 QWEN_REPO = os.environ.get("AVATAR_QWEN_MODEL", "Qwen/Qwen3-TTS-12Hz-1.7B-Base")
+# With ml/voice installed, Qwen runs there in its faster form (ml/voice/server.py) and is not loaded here
+VOICE_URL = f"http://127.0.0.1:{os.environ.get('AVATAR_VOICE_PORT', '8774')}"
+FAST_VOICE = not MINICPM_VOICE and (Path(__file__).resolve().parent.parent / "ml" / "voice" / ".venv" / "Scripts" / "python.exe").exists()
 TOKENS_PER_SEC = 12  # the voice model's codec: a take is capped by its length so a runaway can never talk forever
 _state = {"ears": None, "tts": None, "voice_key": None, "loading": False}
 _sessions: dict[str, "Session"] = {}
@@ -231,7 +235,7 @@ def _models():
                 torch_dtype=torch.float16, device=ears_dev,
             )
         _log(f"whisper ready in {time.time() - t0:.1f}s")
-    if _state["tts"] is None and not MINICPM_VOICE:
+    if _state["tts"] is None and not MINICPM_VOICE and not FAST_VOICE:
         import torch
         from qwen_tts import Qwen3TTSModel
 
@@ -315,7 +319,7 @@ def ready() -> dict:
     parts = {
         "brain": "ok" if _warm["brain"] else (setup["brain"]["state"] if setup["brain"]["state"] in ("download", "setup", "failed") else "wait"),
         "speech": ("ok" if _probe(MINICPM_URL + "/health") else "wait") if MINICPM else "ok" if _state["ears"] is not None else _prog["ears"]["state"],
-        "voice": ("ok" if _probe(MINICPM_URL + "/health") else "wait") if MINICPM_VOICE else "ok" if _state["tts"] is not None else _prog["voice"]["state"],
+        "voice": ("ok" if _probe(MINICPM_URL + "/health") else "wait") if MINICPM_VOICE else ("ok" if _probe(VOICE_URL + "/health") else "wait") if FAST_VOICE else "ok" if _state["tts"] is not None else _prog["voice"]["state"],
         "video": "ok" if _probe(VIDEO_URL + "/health") else (setup["video"]["state"] if setup["video"]["state"] in ("download", "setup", "failed") else "wait"),
     }
     pct = {"speech": _prog["ears"]["pct"], "voice": _prog["voice"]["pct"], "brain": setup["brain"]["pct"], "video": setup["video"]["pct"]}
@@ -358,7 +362,8 @@ def _ref_text(ref_wav: Path) -> str:
 def _use_voice(key: str, ref_wav: Path) -> None:
     """Learn this person's voice from their reference clip (once; kept until another person's voice is used)."""
     if _state["voice_key"] != key:
-        _state["voice_prompt"] = _state["tts"].create_voice_clone_prompt(ref_audio=str(ref_wav), ref_text=_ref_text(ref_wav))
+        _state["voice_prompt"] = ((str(ref_wav), _ref_text(ref_wav)) if FAST_VOICE else
+                                  _state["tts"].create_voice_clone_prompt(ref_audio=str(ref_wav), ref_text=_ref_text(ref_wav)))
         _state["voice_key"] = key
         x, sr = _load_any_audio(ref_wav)
         mp = _median_pitch(np.asarray(x, dtype=np.float32), sr)
@@ -903,6 +908,8 @@ def start(canonical_name: str) -> dict:
         ref_wav = voice_dir(key) / "_ref.wav"
         ref_wav.parent.mkdir(parents=True, exist_ok=True)
         built = None
+        for old in ref_wav.parent.glob("_ref*"):  # the working copy is made afresh each time, from the recordings as they are now
+            old.unlink(missing_ok=True)
         try:  # the best clean speech from ALL their recordings, not just the first seconds of one
             from app.voice_prep import build_reference
 
@@ -1002,6 +1009,8 @@ VOICE_LIKENESS_MIN = 0.93
 
 def _likeness(x: np.ndarray, sr: int) -> float | None:
     """How much this take sounds like the reference the voice was learned from (None if it cannot be measured, which never blocks a take)."""
+    if FAST_VOICE:
+        return _state.get("likeness")  # measured by the voice service along with the take
     try:
         import torch
 
@@ -1019,8 +1028,22 @@ def _likeness(x: np.ndarray, sr: int) -> float | None:
 
 def _take(spoken: str, max_seconds: float) -> tuple[np.ndarray, int]:
     """One take of the voice. It stops at max_seconds, so a runaway cannot talk forever."""
+    limit = int(max(2.0, max_seconds) * TOKENS_PER_SEC)
+    if FAST_VOICE:
+        import urllib.request
+
+        import soundfile as sf
+
+        ref, ref_text = _state["voice_prompt"]
+        body = json.dumps({"text": spoken, "ref": str(Path(ref).resolve()), "ref_text": ref_text, "max_new_tokens": limit}).encode()
+        req = urllib.request.Request(VOICE_URL + "/take", data=body, method="POST", headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=180) as r:
+            like, data = r.headers.get("X-Likeness"), r.read()
+        _state["likeness"] = float(like) if like else None
+        x, sr = sf.read(io.BytesIO(data), dtype="float32")
+        return x, int(sr)
     wavs, sr = _state["tts"].generate_voice_clone(
-        text=spoken, language="English", voice_clone_prompt=_state["voice_prompt"], max_new_tokens=int(max(2.0, max_seconds) * TOKENS_PER_SEC))
+        text=spoken, language="English", voice_clone_prompt=_state["voice_prompt"], max_new_tokens=limit)
     return np.asarray(wavs[0], dtype=np.float32), int(sr)
 
 
@@ -1149,7 +1172,7 @@ def _speak_takes(spoken: str, tries: int, n_words: int, lo_s: float, hi_s: float
     return _wav_bytes(_level_to(best[2], best[3]), best[3])
 
 
-def _reply_video_url(canonical_name: str, wav_bytes: bytes) -> str:
+def _reply_video_url(canonical_name: str, wav_bytes: bytes, **join) -> str:
     """Talking video of this sentence from the local FlashHead render service; "" on any problem (the page then keeps the still picture
     while the voice plays). It is made from the same prepared photo as the waiting animations, so the framing never jumps."""
     try:
@@ -1174,7 +1197,7 @@ def _reply_video_url(canonical_name: str, wav_bytes: bytes) -> str:
             if time.time() - old.stat().st_mtime > 600:
                 old.unlink(missing_ok=True)
         out = talk_dir / f"reply_{uuid.uuid4().hex[:10]}.mp4"
-        url = os.environ.get("AVATAR_VIDEO_URL", "http://127.0.0.1:8771") + "/render?" + urllib.parse.urlencode({"source": str(source), "out": str(out)})
+        url = os.environ.get("AVATAR_VIDEO_URL", "http://127.0.0.1:8771") + "/render?" + urllib.parse.urlencode({"source": str(source), "out": str(out), **join})
         t0 = time.time()
         req = urllib.request.Request(url, data=wav_bytes, method="POST", headers={"Content-Type": "audio/wav"})
         with urllib.request.urlopen(req, timeout=180) as r:
@@ -1188,11 +1211,11 @@ def _reply_video_url(canonical_name: str, wav_bytes: bytes) -> str:
         return ""
 
 
-def _talk_video_url(canonical_name: str, wav_bytes: bytes) -> str:
+def _talk_video_url(canonical_name: str, wav_bytes: bytes, **join) -> str:
     """Video for this sentence from the local FlashHead render service; "" if turned off (AVATAR_REPLY_VIDEO=off) or on any problem."""
     if os.environ.get("AVATAR_REPLY_VIDEO", "ditto").strip().lower() in ("off", "0", "no", "none"):
         return ""
-    return _reply_video_url(canonical_name, wav_bytes)
+    return _reply_video_url(canonical_name, wav_bytes, **join)
 
 
 def _ev(**kw) -> bytes:
@@ -1413,23 +1436,35 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
         # Overlap the work: the language model keeps writing while earlier sentences get their voice and video.
         jobs: "queue.Queue" = queue.Queue()
 
-        def render_sentence(sent: str, mood: str = ""):
+        chain = uuid.uuid4().hex[:8]  # one reply: the renderer carries the face over from one of its sentences to the next
+
+        def render_sentence(sent: str, mood: str, before, index: int, more: bool):
             if cancel.is_set():
-                return sent, b"", "", mood
+                return sent, b"", "", mood, more
             t_a = time.time()
             try:
                 wav = _speak(sess, sent, cancel)
             except _Cancelled:
-                return sent, b"", "", mood
+                return sent, b"", "", mood, more
+            if before is not None:  # videos are made in the order they are said: each one starts where the one before ended
+                before.exception()
             t_b = time.time()
-            vid = _talk_video_url(canonical_name, wav)
+            vid = _talk_video_url(canonical_name, wav, chain=chain, index=index, more=int(more))
             _log(f"timing: sentence ready at +{t_a - t0:.1f}s | voice {t_b - t_a:.1f}s | video {time.time() - t_b:.1f}s | {sent[:40]!r}")
-            return sent, wav, vid, mood
+            return sent, wav, vid, mood, more
 
         def produce():
             try:
                 with ThreadPoolExecutor(max_workers=2) as pool:
                     mood = "neutral"
+                    before, index, held = None, 0, None
+
+                    def send(line, more):
+                        nonlocal before, index
+                        before = pool.submit(render_sentence, *line, before, index, more)
+                        index += 1
+                        jobs.put(before)
+
                     # people who run short phrases together ("flow") keep longer chunks, so their phrases are not cut apart
                     sizes = dict(first_min=30, first_max=60, later_min=50, later_max=110) if (getattr(sess, "voice_profile", None) or {}).get("flow") else {}
                     for sent in _sentences(_llm_stream(system, llm_history, image=getattr(sess, "image", None)), **sizes):
@@ -1437,8 +1472,16 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
                             break
                         sent, mood = _split_mood(sent, mood)
                         sent = _fix_names(sess, _clean(sent))
-                        if sent:
-                            jobs.put(pool.submit(render_sentence, sent, mood))
+                        if not sent:
+                            continue
+                        if not MINICPM:  # a model that writes as it goes: no waiting to learn whether this is the last sentence
+                            send((sent, mood), False)
+                            continue
+                        if held:  # MiniCPM hands over the whole reply at once, so looking one sentence ahead costs nothing
+                            send(held, True)
+                        held = (sent, mood)
+                    if held and not cancel.is_set():
+                        send(held, False)
             except Exception as exc:
                 jobs.put(exc)
             finally:
@@ -1457,11 +1500,11 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
                 break
             if isinstance(item, Exception):
                 raise item
-            sent, wav, video_url, mood = item.result()  # in order: sentence 2 never overtakes sentence 1
+            sent, wav, video_url, mood, more = item.result()  # in order: sentence 2 never overtakes sentence 1
             said.append(f"[{mood}] {sent}")  # the tags stay in the history so the model keeps using them
             sess.__dict__.setdefault("recent_said", []).append((time.time(), sent))
             del sess.recent_said[:-12]
-            yield _ev(type="say", text=sent, mood=mood, audio=base64.b64encode(wav).decode(), video_url=video_url)
+            yield _ev(type="say", text=sent, mood=mood, audio=base64.b64encode(wav).decode(), video_url=video_url, more=more)
             _log(f"said {sent!r} (+{time.time() - t0:.1f}s)")
         if not said and not cancel.is_set():
             # the model gave nothing to say: tell the page (it used to just go back to "your turn", with no reply and no explanation)
@@ -1553,6 +1596,23 @@ def _who_prompt(sess: "Session", query: str, budget: int) -> str:
     return ""
 
 
+def _asked_again(history: list[dict]) -> list[dict]:
+    """Leave out earlier rounds of what is being asked now. Shown its old answer to the same question, the model copies it word for word,
+    so a weak first answer ("Hollywood career, huh?") came back every time it was asked again."""
+    if not history or history[-1]["role"] != "user":
+        return history
+    words = lambda t: " ".join(re.findall(r"[a-z0-9']+", t.lower()))  # noqa: E731
+    sentences = lambda m: [w for w in map(words, re.split(r"[.?!]+", m["content"])) if len(w.split()) >= 4]  # noqa: E731
+    now, asked, out, skipping = words(history[-1]["content"]), sentences(history[-1]), [], False
+    for m in history[:-1]:
+        if m["role"] == "user":
+            # the same question, also with something said around it ("And another thing. Tell me about ...")
+            skipping = any(a in now or any(b in a or difflib.SequenceMatcher(None, a, b).ratio() > 0.85 for b in asked) for a in sentences(m))
+        if not skipping:
+            out.append(m)
+    return out + history[-1:]
+
+
 def _compose_prompt(sess: "Session", canonical_name: str, query: str, history: list[dict]) -> tuple[str, list[dict]]:
     """The system prompt and the conversation for THIS reply, fitted into the chat model's window. Facts and AI Learned of any length are searched
     for what matters to `query` (on the processor, no graphics memory); short ones go in whole. The conversation gets what is left, oldest first to go."""
@@ -1572,7 +1632,7 @@ def _compose_prompt(sess: "Session", canonical_name: str, query: str, history: l
     if getattr(sess, "image", None):
         system = system.replace(NO_SIGHT, SIGHT)
     history_budget = LLM_CTX - _recall.tokens_est(system) - LLM_NUM_PREDICT - 200
-    return system, _recall.fit_history(history, history_budget)
+    return system, _recall.fit_history(_asked_again(history), history_budget)
 
 
 # ---- what it learns on its own: read what the person said for lasting facts, a few seconds after the reply, never while a reply is being made
