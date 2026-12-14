@@ -222,7 +222,7 @@ def _speak(sess: Session, text: str, cancel: "threading.Event | None" = None) ->
     spoken = _for_voice(sess, text)
     if prof.get("flow"):
         spoken = _flow(spoken)
-    tries = max(2, int(prof.get("max_tries", 0)))
+    tries = max(4, int(prof.get("max_tries", 0)))  # (another take costs a second or so, and only a poor one is made again)
     n_words = max(1, len(spoken.split()))
     lo_s, hi_s = n_words * 0.12, n_words * 0.9 + 2.0  # a take far outside this is a ramble or a cut-off
     with _lock:
@@ -247,7 +247,7 @@ def _shift_pitch(x: np.ndarray, sr: int, factor: float) -> np.ndarray:
 
 
 def _speak_takes(spoken: str, tries: int, n_words: int, lo_s: float, hi_s: float, window, cancel) -> bytes:
-    best = None  # (passed the checks, likeness, samples, sample rate)
+    best = None  # (how good, samples, sample rate, pitch, higher or lower than usual)
     for attempt in range(tries):
         x, sr = _take(spoken, hi_s)
         if cancel is not None and cancel.is_set():
@@ -265,18 +265,19 @@ def _speak_takes(spoken: str, tries: int, n_words: int, lo_s: float, hi_s: float
         if ok and sim is not None and sim < VOICE_LIKENESS_MIN:
             ok = False
             _log(f"voice take rejected: does not sound like the person (likeness {sim:.3f}, needs {VOICE_LIKENESS_MIN}) (try {attempt + 1})")
-        if ok and off:  # a good take, only higher or lower than this person usually is: nudge it back rather than make it again
-            target = (window[0] + window[1]) / 2 + (1 if mp > window[1] else -1) * (window[1] - window[0]) / 3
-            x = _shift_pitch(x, sr, target / mp)
-            _log(f"voice pitch adjusted: {mp:.0f} -> {target:.0f} Hz")
-        _log(f"voice take {attempt + 1}/{tries}: {'ok' if ok else 'rejected'}, {dur:.1f}s, pitch {mp:.0f} Hz" if mp else f"voice take {attempt + 1}/{tries}: {'ok' if ok else 'rejected'}, {dur:.1f}s",
+        _log(f"voice take {attempt + 1}/{tries}: {('high or low' if off else 'ok') if ok else 'rejected'}, {dur:.1f}s, pitch {mp:.0f} Hz" if mp else f"voice take {attempt + 1}/{tries}: {'ok' if ok else 'rejected'}, {dur:.1f}s",
              f"likeness {sim:.3f}" if sim is not None else "")
-        score = sim if sim is not None else 0.0
-        # keep the best take so far: one that passed beats one that did not; between equals, the one most like the person
-        if best is None or (ok, score) > (best[0], best[1]):
-            best = (ok, score, x, sr)
-        if ok:
+        # keep the best take so far: passed the checks, then in the person's usual pitch (or nearest to it), then most like them
+        rank = (ok, not off, -abs(mp - sum(window) / 2) if off else 0.0, sim if sim is not None else 0.0)
+        if best is None or rank > best[0]:
+            best = (rank, x, sr, mp, off)
+        if ok and not off:
             break
-    if not best[0]:
+    rank, x, sr, mp, off = best
+    if not rank[0]:
         _log("no take passed the voice checks; using the one closest to the person's voice")
-    return _wav_bytes(_level_to(best[2], best[3]), best[3])
+    elif off:  # every good take was higher or lower than this person is: move the nearest one, as little as will do
+        target = min(max(mp, window[0]), window[1])
+        x = _shift_pitch(x, sr, target / mp)
+        _log(f"voice pitch adjusted: {mp:.0f} -> {target:.0f} Hz")
+    return _wav_bytes(_level_to(x, sr), sr)
