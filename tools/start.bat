@@ -1,19 +1,19 @@
 @echo off
 setlocal
 title AI Avatar Studio
-cd /d "%~dp0"
+cd /d "%~dp0.."
 
-:: Opens in its own window (like a desktop app). Use "Start AI Avatar Studio Web.bat" for a browser tab.
-set AVATAR_WINDOW=app
+:: Shared by the six "Start AI Avatar Studio ..." launchers:  start.bat  app^|web  16^|8^|4
+:: app = its own window, web = a browser tab. The number is how MiniCPM is loaded (16 = as downloaded, 8 or 4 = compressed: less graphics memory).
+set AVATAR_WINDOW=%~1
+set AVATAR_MINICPM_BITS=%~2
 set AVATAR_LLM_MODE=relaxed
 
-:: MiniCPM-o 4.5 hears, sees and replies; Qwen3-TTS speaks. MiniCPM is compressed as it loads when BITS is 8 or 4 (16 = the model as downloaded).
+:: MiniCPM-o 4.5 hears, sees and replies; Qwen3-TTS speaks (set AVATAR_MINICPM_VOICE=minicpm to let MiniCPM speak instead)
 set AVATAR_ENGINE=minicpm
-:: (set it to minicpm to let MiniCPM speak instead)
 set AVATAR_MINICPM_VOICE=
 :: the face model compressed to 4-bit: about 2 GB less graphics memory
 set AVATAR_FACE_BITS=4
-if not defined AVATAR_MINICPM_BITS set AVATAR_MINICPM_BITS=16
 
 :: -- Python environment missing? Set it up first. (The chat brain, video renderer and models are then downloaded by the app itself, with progress on its start screen.)
 set "NEED="
@@ -25,7 +25,7 @@ if defined NEED (
     echo.
     set AVATAR_AUTO_INSTALL=1
     set AVATAR_BASE_ONLY=1
-    call "%~dp0install.bat"
+    call "%~dp0..\install.bat"
     set AVATAR_AUTO_INSTALL=
     set AVATAR_BASE_ONLY=
     if errorlevel 1 (
