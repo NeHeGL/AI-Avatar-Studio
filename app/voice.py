@@ -233,19 +233,6 @@ def _speak(sess: Session, text: str, cancel: "threading.Event | None" = None) ->
         return _speak_takes(spoken, tries, n_words, lo_s, hi_s, window, cancel)
 
 
-def _shift_pitch(x: np.ndarray, sr: int, factor: float) -> np.ndarray:
-    """The same speech, `factor` times higher or lower, at the same speed (Praat's overlap-add, a few milliseconds of work)."""
-    import parselmouth
-    from parselmouth.praat import call
-
-    sound = parselmouth.Sound(np.asarray(x, dtype=np.float64), sr)
-    changed = call(sound, "To Manipulation", 0.01, 60, 400)
-    tier = call(changed, "Extract pitch tier")
-    call(tier, "Multiply frequencies", sound.xmin, sound.xmax, factor)
-    call([tier, changed], "Replace pitch tier")
-    return call(changed, "Get resynthesis (overlap-add)").values[0].astype(np.float32)
-
-
 def _speak_takes(spoken: str, tries: int, n_words: int, lo_s: float, hi_s: float, window, cancel) -> bytes:
     best = None  # (how good, samples, sample rate, pitch, higher or lower than usual)
     for attempt in range(tries):
@@ -257,7 +244,7 @@ def _speak_takes(spoken: str, tries: int, n_words: int, lo_s: float, hi_s: float
         mp = _median_pitch(x, sr) if ok else None
         off = bool(ok and window and mp is not None and not window[0] <= mp <= window[1])
         if off and not window[0] * (1 - PITCH_HOPELESS) <= mp <= window[1] * (1 + PITCH_HOPELESS):
-            ok = False  # so far off that it is another voice: moving it back would only sound processed
+            ok = False  # so far off that it is another voice
             _log(f"voice take rejected: pitch {mp:.0f} Hz far outside {window[0]:.0f}-{window[1]:.0f} (try {attempt + 1})")
         elif not ok:
             _log(f"voice take rejected: {dur:.1f}s for {n_words} words (try {attempt + 1})")
@@ -276,8 +263,6 @@ def _speak_takes(spoken: str, tries: int, n_words: int, lo_s: float, hi_s: float
     rank, x, sr, mp, off = best
     if not rank[0]:
         _log("no take passed the voice checks; using the one closest to the person's voice")
-    elif off:  # every good take was higher or lower than this person is: move the nearest one, as little as will do
-        target = min(max(mp, window[0]), window[1])
-        x = _shift_pitch(x, sr, target / mp)
-        _log(f"voice pitch adjusted: {mp:.0f} -> {target:.0f} Hz")
+    elif off:  # used as it is: moving the pitch afterwards sounds processed
+        _log(f"every take was higher or lower than usual; using the nearest, {mp:.0f} Hz")
     return _wav_bytes(_level_to(x, sr), sr)
