@@ -110,7 +110,8 @@ def _start(name: str, exe: Path, args, log: str, needs, quiet: bool = False) -> 
     out = open(LOGS / log, "ab", buffering=0)
     out.write(f"\n=== {time.strftime('%H:%M:%S')} starting {name} ===\n".encode())
     flags = 0x08000000  # CREATE_NO_WINDOW: no console window of its own
-    env = dict(os.environ)
+    # The model services work from what is already on this PC: no update checks or usage reports while you talk.
+    env = dict(os.environ, HF_HUB_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1", GRADIO_ANALYTICS_ENABLED="False")
     p = subprocess.Popen([str(exe), *map(str, args)], cwd=str(ROOT), env=env, stdout=out, stderr=subprocess.STDOUT, creationflags=flags)
     if JOB:
         ctypes.windll.kernel32.AssignProcessToJobObject(JOB, wintypes.HANDLE(int(p._handle)))

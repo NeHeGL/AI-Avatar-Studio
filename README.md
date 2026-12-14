@@ -26,10 +26,11 @@ I made this because I wanted to bring people back from the dead, even just for a
 - **Keeps learning.** While you talk, the avatar notes lasting things it hears. Things about itself go in that avatar's **AI Learned** list (`facts/learned.txt`), which you can read, fix or delete. What you wrote under Facts always outranks it. Correct or spell out something it got wrong and the note is replaced.
 - **Knows who it is talking to.** With a webcam, an unfamiliar face is asked for its name. From then on every avatar greets that person by name and remembers what they have said about themselves. Each person is one file in `data/people/`; delete it and they are forgotten.
 - **Sees and hears.** MiniCPM-o listens to your recording itself, and can look through the camera while you talk.
+- **Vision.** With a webcam it sees you and the room: it can answer *what am I holding?*, remark on something it notices, and tell who it is talking to. The camera is optional.
 - **Faces.** Add a photo with your webcam or by upload. The program finds the face, levels, centres and crops it for the video engine, and tells you plainly if the photo is blurry, too dark, turned away or has closed eyes. Keep up to **5 photos** per person and swap between them with one click.
 - **Voices.** Read a short passage aloud or upload a clip (up to **5 recordings** per person). Click a recording to build the voice from that one alone; its play button just plays it. How close the voice gets depends on the recording.
 - **Talks back.** You speak (or type), it listens, thinks, and answers with synthesized speech and a lip-synced video of the face.
-- **Private.** Every model runs on your own PC. Profiles live in `data/profiles/<name>/` and are never part of the repository.
+- **Private.** Nothing you say, show or type leaves your machine. See [Privacy](#privacy).
 
 ## Your first avatar
 
@@ -51,6 +52,14 @@ A conversation feels dead if every reply has a pause in front of it, so a lot of
 - Each sentence's video carries on from the last frames of the one before; only the last returns to the resting face.
 - While it waits or thinks, the face keeps moving: a set of calm idle animations plays, each starting and ending on the same resting face.
 - The status line always says what is happening: **Thinking**, **Speaking** or **Listening**. The microphone is closed while it speaks, so it never hears itself. With a webcam it only takes in speech while someone facing the screen is moving their mouth.
+
+## Privacy
+
+Listening, seeing, thinking, speaking and the face video all run on your own PC, with no account and no cloud service. The internet is used to install: Python packages, the models and FFmpeg are downloaded once (and two small face recognition files, if they are missing).
+
+- Camera pictures are looked at and not saved. For a person you name, a numeric face signature is kept so it can recognise them again.
+- Profiles, recordings, notes and face signatures stay in `data/`, which git ignores. Delete a file and it is gone.
+- The app opens in your own browser (Edge or Chrome), which has its own settings for what it reports to its maker.
 
 ## Hardware
 
