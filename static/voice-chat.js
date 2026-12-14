@@ -347,6 +347,7 @@ export function createVoiceChat(o) {
     o.onState?.({ listening: st === "listen" || st === "open" || st === "hearing", canType: st !== "speak" });
     if (st === "think") o.onStatus("Thinking…");
     else if (st === "open") o.onStatus("Thinking… (you can talk)");
+    else if (st === "muted") o.onStatus("Mic off. You can still type.");
     else if (st === "listen" && now >= noticeUntil) o.onStatus("🎤 Your turn — I'm listening");
     else if (st === "unseen" && now >= noticeUntil) o.onStatus("📷 Your turn — look at the camera so I know you're talking to me");
   }
@@ -541,7 +542,10 @@ export function createVoiceChat(o) {
           (d) => d.kind === "audioinput" && d.groupId === watch.groupId && d.deviceId !== "default" && d.deviceId !== "communications");
         if (own) await openMic(own.deviceId);
       }
-      nudgeTimer = setInterval(maybeNudge, 1000);
+      nudgeTimer = setInterval(() => {
+        if (muted) reportState();
+        maybeNudge();
+      }, 1000);
     },
     openMic,
     openCamera,
