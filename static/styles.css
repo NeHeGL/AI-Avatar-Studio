@@ -943,7 +943,7 @@ textarea {
 .chat-line{margin:.25rem 0;font-size:.95rem}
 .chat-line.you{opacity:.75}
 .chat-line.note{opacity:.55;font-style:italic;font-size:.85rem}
-.chat-type{display:flex;gap:.5rem;max-width:34rem;margin:.6rem auto 0}
+.chat-type{display:flex;align-items:center;gap:.5rem;max-width:34rem;margin:.6rem auto 0}
 .chat-type input{flex:1;padding:.5rem .7rem;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:rgba(0,0,0,.25);color:inherit}
 .orbit-grid{margin:.8rem auto 0;max-width:34rem;display:flex;flex-direction:column;gap:.35rem}
 .orbit-row{display:flex;align-items:center;gap:.5rem}
