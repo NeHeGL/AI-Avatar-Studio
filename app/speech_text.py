@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import difflib
+import os
 import re
 import time
 
@@ -36,7 +37,7 @@ def _is_phantom(text: str, loud: bool = False, seconds: float = 0.0) -> bool:
     return len(words) >= 8 and len(set(words)) <= 3
 SENT_END = re.compile(r"(?<=[.!?])\s+")
 _ABBREV = re.compile(r"\b(?:Dr|Mr|Mrs|Ms|Prof|St|Sr|Jr|vs|etc|No|a\.m|p\.m|e\.g|i\.e|[A-HJ-Z])\.$")  # [A-HJ-Z]: an initial, as in "Franklin D. Roosevelt" or "U.S."
-CLAUSE_END = re.compile(r"[,;:—–]\s")
+CLAUSE_END = re.compile(r"[,;:—–]\s|[—–](?=[A-Za-z])")  # (a dash is often written with no spaces)
 _CONJ = re.compile(r"\s(?=(?:and|but|because|when|while|which|then|if|where|although|though|before|after|until|unless)\b)", re.I)
 
 
@@ -60,8 +61,9 @@ def _sentences(tokens, first_min=14, first_max=38, later_min=34, later_max=80):
         lo, hi = (first_min, first_max) if first else (later_min, later_max)
         end_min = 14 if first else 18  # a sentence end is the most natural place to cut, so it needs less text than a comma does
         ends = [m.end() for m in SENT_END.finditer(buf) if vis(buf[: m.start()]) >= end_min and not _ABBREV.search(buf[: m.start()].strip())]
-        if ends:
+        if ends and vis(buf[: ends[0]]) <= hi:
             return ends[0]
+        # no sentence end yet, or a long sentence: cut it up, as one long piece is a long silence while its voice and face are made
         for m in CLAUSE_END.finditer(buf):  # a comma / dash: a natural pause, if the text before it is long enough and the sentence is not about to end
             if vis(buf[: m.end()]) >= lo and not _ABBREV.search(buf[: m.end()].strip()):
                 rest = buf[m.end():]
@@ -75,9 +77,9 @@ def _sentences(tokens, first_min=14, first_max=38, later_min=34, later_max=80):
                 # "or" is never a break (it joins the things in a list: "rocks or fossils"); "and" only after a full clause, never a short phrase
                 if joiner == "and" and len(left.split()) < 8:
                     continue
-                if vis(left) >= lo and last not in _DANGLING:
+                if vis(left) >= lo and last not in _DANGLING and (not ends or m.start() < ends[0] - 25):
                     return m.start() + 1
-        return None
+        return ends[0] if ends else None
 
     buf, first = "", True
     for tok in tokens:
@@ -174,10 +176,41 @@ def _clean(text: str) -> str:
     return re.sub(r"\s{2,}", " ", text.replace("\n", " ")).strip()
 
 
-def _whole_sentences(tokens):
+# How much of the first sentence is enough to start saying it, up to a comma. Shorter starts sooner, but then there is a gap mid-sentence
+# while the voice and face for the rest are made.
+OPENING = int(os.environ.get("AVATAR_OPENING") or 24)
+_ASKS = re.compile(r"(?:\[\w+\]\s*)*(?:so |and |but )?(?:what|how|why|where|who|when|which|do|does|did|are|is|am|have|has|can|could|would|will)\b", re.I)
+
+
+def _opening_end(buf: str) -> int | None:
+    """Where the opening words of a sentence still being written end (at a comma or dash), or None."""
+    for m in CLAUSE_END.finditer(buf):
+        head = buf[: m.end()]
+        if SENT_END.search(head):
+            return None  # the sentence is whole already
+        if len(_TAG.sub("", head).strip()) >= OPENING and len(buf) - m.end() >= 12 and not _ABBREV.search(head.strip()):
+            return m.end()
+    return None
+
+
+def _whole_sentences(tokens, opening=None):
+    """The sentences as they are completed. `opening(words, rest)`, if given, is offered the FIRST sentence clause by clause while it is
+    still being written; each time it takes one (returns True), it is yielded as ("part", words) and only what follows is left."""
     buf = ""
     for tok in tokens:
         buf += tok
+        while opening:
+            at = _opening_end(buf)
+            if at is None:
+                if SENT_END.search(buf):
+                    opening = None
+                break
+            head = buf[:at].strip()
+            if not opening(head, buf[at:]):
+                opening = None
+                break
+            yield ("part", head)
+            buf = buf[at:]
         start = 0
         for m in SENT_END.finditer(buf):
             if not _ABBREV.search(buf[start : m.start()].strip()):
@@ -188,10 +221,11 @@ def _whole_sentences(tokens):
         yield buf.strip()
 
 
-def tidy_stream(tokens, earlier: list[str], may_ask: bool, name: str):
+def tidy_stream(tokens, earlier: list[str], may_ask: bool, name: str, keep_repeats: bool = True):
     """The reply sentence by sentence as it is written, without: sentences already said in this chat (it likes to bring up the same
     shelf again); unless it may ask, a question stuck on the end (it turns talk into an interview); your name tacked on.
-    A reply that would be left with a scrap keeps them."""
+    A reply that would be left with a scrap keeps them
+    (with keep_repeats off, one that is nothing but repeats gives nothing at all, so that it can be asked for again)."""
     words = lambda t: re.findall(r"[a-z0-9']+", _TAG.sub("", t).lower())  # noqa: E731
     said = " ".join(words(" ".join(earlier)))
     out, repeats, questions = [], [], []
@@ -202,7 +236,27 @@ def tidy_stream(tokens, earlier: list[str], may_ask: bool, name: str):
         out.append(sentence)
         return sentence + " "
 
-    for sentence in _whole_sentences(tokens):
+    started = False  # part of the sentence being read has been handed on already: the rest of it must follow
+
+    def opening(head: str, rest: str) -> bool:
+        w = words(head)
+        if len(w) >= 3 and " ".join(w) in said:  # it may be starting a sentence it has said before: wait for the whole of it
+            return False
+        if not may_ask and _ASKS.match(head):
+            return False
+        if name and rest.lower().startswith(name.split()[0].lower()):
+            return False  # your name is coming: it is judged with the words before it
+        return True
+
+    for sentence in _whole_sentences(tokens, opening):
+        if isinstance(sentence, tuple):
+            started = True
+            yield take(sentence[1])
+            continue
+        if started:
+            started = False
+            yield take(sentence)
+            continue
         w = words(sentence)
         if len(w) >= 5 and " ".join(w) in said:
             repeats.append(sentence)
@@ -213,7 +267,7 @@ def tidy_stream(tokens, earlier: list[str], may_ask: bool, name: str):
                 yield take(held)
             questions = []
     if len(words(" ".join(out))) < 4:
-        for held in (repeats if len(words(" ".join(out + questions))) < 4 else []) + questions:
+        for held in (repeats if (keep_repeats or out) and len(words(" ".join(out + questions))) < 4 else []) + questions:
             yield take(held)
 
 

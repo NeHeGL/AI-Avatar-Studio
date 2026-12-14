@@ -21,11 +21,11 @@ import numpy as np
 
 from app import people as _people
 from app.llm import LLM_MODE, MINICPM_URL, _llm_drop, _llm_stream, _log
-from app.memory import _answer_guess, _compose_prompt, _look, _schedule_learning
+from app.memory import _answer_guess, _compose_prompt, _look, _schedule_learning, _stop_notes
 from app.prompts import GREETING_NUDGE, _intro_marker, _introduced_this_run, _nudge_prompt, _persona_brief
 from app.pronounce import _entered_text, _fix_names, _gather_pronunciations
 from app.speech_text import _TAG, _clean, _is_echo, _is_phantom, _sentences, _split_mood, tidy_stream
-from app.voice import SR_IN, VOICE_URL, _Cancelled, _load_any_audio, _lock, _models, _speak, _state, _use_voice, _voice_profile
+from app.voice import SR_IN, VOICE_URL, _Cancelled, _load_any_audio, _lock, _models, _speak, _state, _use_voice, _voice_profile, _has_voice
 
 
 _partial_lock = threading.Lock()  # hearing does not wait behind the voice
@@ -273,6 +273,9 @@ def hear_now(canonical_name: str, audio_b64: str) -> dict:
     x = x.mean(axis=1)
     if len(x) < SR_IN * 0.4 or float(np.sqrt((x ** 2).mean())) < 0.004:
         return {"ignored": "too quiet"}
+    if not _has_voice(x, SR_IN):
+        _log(f"not a voice: {len(x) / SR_IN:.1f}s of sound ignored")
+        return {"ignored": "no voice"}
     t0 = time.time()
     with _partial_lock:
         text = ears({"raw": x, "sampling_rate": SR_IN}, chunk_length_s=28, generate_kwargs={"language": "en", "task": "transcribe"})["text"].strip()
@@ -281,6 +284,7 @@ def hear_now(canonical_name: str, audio_b64: str) -> dict:
     return {"ignored": reason} if reason else {"text": text}
 
 
+AGAIN = "\n\nYou were about to repeat something you have already said. Answer what was just said, in new words."
 MAX_SAID = 4000  # characters of one message
 
 
@@ -330,6 +334,7 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
             sess.history.pop()
     sess.cut_said = []
     sess.busy = True
+    _stop_notes()
     prev_avatar = ""  # what it had just said before this turn, so a short answer ("June fifth") can be understood
     said: list[str] = []  # what has been handed to the page so far (tagged)
     chain = uuid.uuid4().hex[:8]  # names this reply: to the model, and to the renderer, which carries the face on from sentence to sentence
@@ -390,29 +395,33 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
 
                     # people who run short phrases together ("flow") keep longer chunks, so their phrases are not cut apart
                     sizes = dict(first_min=30, first_max=60, later_min=50, later_max=110) if (getattr(sess, "voice_profile", None) or {}).get("flow") else {}
-                    written = _llm_stream(system, llm_history, image=getattr(sess, "image", None), rid=chain)
-                    known = _people.get(sess.person)
-                    tidied = tidy_stream(written, [m["content"] for m in llm_history if m["role"] == "assistant"],
-                                         bool(nudge) or getattr(sess, "may_ask", True), known["name"] if known and nudge != GREETING_NUDGE else "")
-                    try:
-                        for sent in _sentences(tidied, **sizes):
-                            if cancel.is_set():
-                                break
-                            sent, mood = _split_mood(sent, mood)
-                            sent = _fix_names(sess, _clean(sent))
-                            if not sent:
-                                continue
+                    for attempt in (0, 1):  # a reply that only repeats earlier ones is not said: it is asked for once more
+                        written = _llm_stream(system + (AGAIN if attempt else ""), llm_history, temperature=1.0 if attempt else None,
+                                              image=getattr(sess, "image", None), rid=chain)
+                        known = _people.get(sess.person)
+                        tidied = tidy_stream(written, [m["content"] for m in llm_history if m["role"] == "assistant"],
+                                             bool(nudge) or getattr(sess, "may_ask", True), known["name"] if known and nudge != GREETING_NUDGE else "", keep_repeats=bool(attempt))
+                        try:
+                            for sent in _sentences(tidied, **sizes):
+                                if cancel.is_set():
+                                    break
+                                sent, mood = _split_mood(sent, mood)
+                                sent = _fix_names(sess, _clean(sent))
+                                if not sent:
+                                    continue
+                                if last:
+                                    last["more"] = True
+                                    last["known"].set()
+                                last = {"known": threading.Event(), "more": False}
+                                before = pool.submit(render_sentence, sent, mood, before, index, last)
+                                index += 1
+                                jobs.put(before)
+                        finally:
+                            written.close()  # if nobody is listening any more, the model stops writing
                             if last:
-                                last["more"] = True
                                 last["known"].set()
-                            last = {"known": threading.Event(), "more": False}
-                            before = pool.submit(render_sentence, sent, mood, before, index, last)
-                            index += 1
-                            jobs.put(before)
-                    finally:
-                        written.close()  # if nobody is listening any more, the model stops writing
-                        if last:
-                            last["known"].set()
+                        if index or cancel.is_set():
+                            break
             except Exception as exc:
                 jobs.put(exc)
             finally:

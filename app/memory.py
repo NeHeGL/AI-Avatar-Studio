@@ -4,9 +4,10 @@ from __future__ import annotations
 import difflib
 import re
 import threading
+import uuid
 
 from app import learned as _learned, people as _people, recall as _recall
-from app.llm import LLM_CTX, LLM_NUM_PREDICT, _llm_stream, _log
+from app.llm import LLM_CTX, LLM_NUM_PREDICT, _llm_drop, _llm_stream, _log
 from app.prompts import NO_SIGHT, SIGHT, _build_system, reply_move
 from typing import TYPE_CHECKING
 
@@ -141,8 +142,33 @@ LEARN_DELAY_S = 4.0
 _learn_lock = threading.Lock()
 
 
+_asking = ""  # the id of the note-taking request the model has now
+_interrupted: set[str] = set()
+
+
+class _Interrupted(Exception):
+    """A reply was wanted while notes were being taken: the reply goes first, the notes are taken afterwards."""
+
+
+def _stop_notes() -> None:
+    """There is a reply to write: the model gives up any note it is taking (you would wait for it otherwise)."""
+    rid = _asking
+    if rid:
+        _interrupted.add(rid)
+        _llm_drop(rid)
+
+
 def _ask_notes(system: str, user: str) -> str:
-    return "".join(_llm_stream(system, [{"role": "user", "content": user}], temperature=0.1, max_tokens=250))
+    global _asking
+    _asking = rid = "notes-" + uuid.uuid4().hex[:8]
+    try:
+        said = "".join(_llm_stream(system, [{"role": "user", "content": user}], temperature=0.1, max_tokens=250, rid=rid))
+    finally:
+        _asking = ""
+    if rid in _interrupted:
+        _interrupted.discard(rid)
+        raise _Interrupted()
+    return said
 
 
 def _schedule_learning(sess: "Session", prev_avatar: str, said: str) -> None:
@@ -212,6 +238,9 @@ def _learn_now(sess: "Session") -> None:
                         _log(f"wants to ask: {qs}")
                 except Exception as exc:
                     _log("could not think of questions:", exc)
+        except _Interrupted:
+            sess.learn_pending = [x for x in pending if x[2] == pid] + sess.learn_pending
+            _learn_later(sess, LEARN_DELAY_S)
         except Exception as exc:  # taking notes is a bonus: never let it break the chat
             _log("could not take notes:", exc)
     finally:

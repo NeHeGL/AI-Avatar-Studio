@@ -34,6 +34,15 @@ for text, want in [
 
 check(spoken("[happy] Franklin D. Roosevelt here. [neutral] I paid 3.50 dollars."), ["Franklin D. Roosevelt here.", "I paid 3.50 dollars."])
 check(" | ".join(spoken("We met for dinner at 5 p.m. today, you see.")).count("p.m. |"), 0)
+sentence = "In a big bowl, combine two cups of flour and a teaspoon of salt, then stir in the yeast mixture plus some melted butter or olive oil if you want soft bread. Done."
+chunks = spoken(sentence)
+check(" ".join(chunks).split(), sentence.split())
+assert max(map(len, chunks)) <= 100, chunks  # a long sentence is said in parts, not made as one long piece
+check(spoken("That is a really lovely thing to hear, what about you?", may_ask=False), ["That is a really lovely thing to hear,", "what about you?"])
+check(spoken("you start with warm water—about a cup of it—and stir."), ["you start with warm water—", "about a cup of it—and stir."])
+again = "Nine years old is a little senior pup."
+check(list(tidy_stream([again], [again], True, "", keep_repeats=False)), [])  # nothing but a repeat: asked for again
+check(spoken(again, earlier=[again]), [again])  # and if it repeats itself twice, that is better than silence
 check(spoken("I like that a lot. What about you?", may_ask=False), ["I like that a lot."])
 check(spoken("What are you holding there?", may_ask=False), ["What are you holding there?"])
 check(spoken("I saw that shelf behind you. The weather is lovely today.", earlier=["I saw that shelf behind you."]), ["The weather is lovely today."])
@@ -47,4 +56,15 @@ from app.storage import PROFILES_DIR, profile_dir  # noqa: E402
 for name in ("../../secrets", "..", "a/b\\c", "C:\\Windows", "  ", "jane doe."):
     check(profile_dir(name).parent, PROFILES_DIR)
 check(profile_dir("Franklin D. Roosevelt").name, "franklin_d._roosevelt")
+import numpy as np  # noqa: E402
+
+from app.voice import _has_voice  # noqa: E402
+
+t = np.arange(16000) / 16000
+check(_has_voice((0.1 * sum(np.sin(2 * np.pi * 140 * k * t) / k for k in (1, 2, 3))).astype(np.float32), 16000), True)  # a held vowel
+clicks = np.zeros(48000, np.float32)
+for at in range(1000, 46000, 3000):  # typing: short ringing knocks
+    clicks[at : at + 960] += (0.4 * np.sin(2 * np.pi * 300 * t[:960]) * np.exp(-t[:960] / 0.012)).astype(np.float32)
+check(_has_voice(clicks, 16000), False)
+check(_has_voice(np.random.default_rng(0).normal(0, 0.05, 48000).astype(np.float32), 16000), False)  # rain
 print("PASS: text")

@@ -320,8 +320,8 @@ export function createVoiceChat(o) {
         if (stopped) return;
         if (j.text) {
           addWords(j.text);
-        } else if (!busy && j.ignored && j.ignored !== "echo") {
-          // heard something but not words (or too quiet): say so, instead of silently waiting (its own echo is dropped quietly)
+        } else if (!busy && j.ignored && j.ignored !== "echo" && j.ignored !== "no voice") {
+          // heard something but not words (or too quiet): say so, instead of silently waiting (its own echo, and sounds that are no voice, are dropped quietly)
           o.onStatus(j.ignored === "too quiet" ? "I could not hear that. A little louder, please?" : "I did not catch that. Could you say it again?");
           noticeUntil = performance.now() + 3000;
           noticePending = true;

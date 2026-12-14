@@ -156,6 +156,27 @@ def _flow(text: str) -> str:
     return " ".join(out)
 
 
+def _has_voice(x: np.ndarray, sr: int) -> bool:
+    """Whether a recording holds a human voice anywhere: a pitch, held for a moment without fading. Typing, rain, clicks and knocks are
+    never handed to the listening model (which invents words for them). A key can ring at a pitch, but it dies away at once; a vowel holds."""
+    try:
+        import parselmouth
+
+        pitch = parselmouth.Sound(x.astype(np.float64), sampling_frequency=sr).to_pitch_ac(
+            time_step=0.01, pitch_floor=70, pitch_ceiling=450, voicing_threshold=0.45)
+        loud = np.array([10 * np.log10(np.mean(x[max(0, int(t * sr) - 80) : int(t * sr) + 80] ** 2) + 1e-12) for t in pitch.xs()])
+        voiced = np.concatenate([[0], pitch.selected_array["frequency"] > 0, [0]]).astype(np.int8)
+        for a, b in zip(np.flatnonzero(np.diff(voiced) == 1), np.flatnonzero(np.diff(voiced) == -1)):
+            held = 0
+            for level in loud[a:b]:
+                held = held + 1 if level >= loud[a:b].max() - 6 else 0
+                if held >= 6:  # 60 ms within 6 dB of its loudest
+                    return True
+        return False
+    except Exception:
+        return True  # cannot tell: let it be heard
+
+
 def _median_pitch(x: np.ndarray, sr: int) -> float | None:
     try:
         import parselmouth

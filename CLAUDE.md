@@ -36,7 +36,12 @@ app/chat.py is split into llm, voice, prompts, memory, pronounce, speech_text.
 
 Replies are streamed sentence by sentence (tags backup-before-streaming, backup-before-hearing-first). In ml/minicpm/server.py hearing pauses
 the writing, and /drop abandons a reply. Never read the model's word stream again after it ends: it waits for ever.
-Still open: noise can be transcribed as words ("Plop, plop, plop."); pauses between sentences on long replies; small-model repetition after interrupts.
+Noise: app/voice.py _has_voice (Praat: a pitch held 60 ms) drops typing/rain/knocks before the model hears them; whispers are dropped too.
+(Silero VAD would be the sturdier choice; installing it was blocked by Claude Code's auto mode on 2026-12-14.)
+Delay, measured 2026-12-14 (8-bit): first sound 3-6 s after your words arrive (plus 1-1.6 s end-of-speech wait and hearing). Per chunk: model,
+then voice (~0.4x its length), then face (~0.5x, at least 1 s). The next big gain needs the face video streamed while it is rendered.
+The first sentence is released clause by clause (AVATAR_OPENING, 24 characters); note-taking gives way to a reply (app/memory.py _stop_notes).
+Still open: a pause after a short opening on long answers (1-5 s); the small model dodges or answers oddly at times.
 Chat screen: Mic and Camera on/off buttons, default devices only.
 
 Voices: the clip picked on the Voice screen (voice/selected.txt) is used alone; with none picked, voice/reference.wav as it is, else every recording.
