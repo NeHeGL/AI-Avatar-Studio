@@ -61,12 +61,11 @@ def _gather_pronunciations(canonical_name: str, notes: str) -> tuple[dict[str, s
     pron: dict[str, str] = {}
     back: list[tuple["re.Pattern", str]] = []
     try:
-        from app.models import UserProfile
-        from app.storage import _saved_files
+        from app.storage import _saved_files, read_profile
 
         for f in _saved_files():
             try:
-                other = UserProfile.model_validate_json(f.read_text(encoding="utf-8"))
+                other = read_profile(f)
             except Exception:
                 continue
             if other.canonical_name.strip().lower() == canonical_name.strip().lower():

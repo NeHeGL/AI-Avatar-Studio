@@ -65,12 +65,12 @@ def find_by_display_or_canonical(name: str) -> UserProfile | None:
     key = normalize_name_key(name)
     direct = profile_path(key)
     if direct.exists():
-        profile = UserProfile.model_validate_json(direct.read_text(encoding="utf-8"))
+        profile = read_profile(direct)
         if profile.saved:
             return profile
         return None
     for path in _saved_files():
-        profile = UserProfile.model_validate_json(path.read_text(encoding="utf-8"))
+        profile = read_profile(path)
         if not profile.saved:
             continue
         if normalize_name_key(profile.display_name or profile.canonical_name) == key:
@@ -85,7 +85,7 @@ def list_saved_names() -> list[str]:
     names: list[str] = []
     for path in _saved_files():
         try:
-            profile = UserProfile.model_validate_json(path.read_text(encoding="utf-8"))
+            profile = read_profile(path)
         except Exception:
             continue
         if profile.saved:
@@ -97,10 +97,45 @@ def load_draft(name: str) -> UserProfile | None:
     path = draft_path(normalize_name_key(name))
     if not path.exists():
         return None
-    return UserProfile.model_validate_json(path.read_text(encoding="utf-8"))
+    return read_profile(path)
 
 
 _WRITE_LOCK = __import__("threading").RLock()
+
+
+# Profile files name their photos and recordings relative to the app folder ("data/profiles/..."), so the folder can be moved, renamed
+# or copied to another PC. In memory they are this PC's full paths.
+_IN_PROFILES = re.compile(r"(?:^|[\\/])data[\\/]profiles[\\/](.+)$")
+
+
+def _stored(s: str) -> str:
+    """A path as it is written in a profile. Also accepts a full path from anywhere the app has lived before. (Web addresses, which
+    start "/data/", are left alone.)"""
+    found = _IN_PROFILES.search(s)
+    if found and re.match(r"[A-Za-z]:[\\/]|data[\\/]|/(?!data/)", s):
+        return "data/profiles/" + found.group(1).replace("\\", "/")
+    return s
+
+
+def _local(s: str) -> str:
+    s = _stored(s)
+    return str(PROFILES_DIR / s[len("data/profiles/"):]) if s.startswith("data/profiles/") else s
+
+
+def _each(value, change):
+    if isinstance(value, dict):
+        return {k: _each(v, change) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_each(v, change) for v in value]
+    return change(value) if isinstance(value, str) else value
+
+
+def read_profile(path: Path) -> UserProfile:
+    return UserProfile.model_validate(_each(json.loads(path.read_text(encoding="utf-8")), _local))
+
+
+def _profile_text(profile: UserProfile) -> str:
+    return json.dumps(_each(profile.model_dump(mode="json"), _stored), indent=2, ensure_ascii=False)
 
 
 def _write_safely(path: Path, text: str) -> None:
@@ -137,7 +172,7 @@ def save_draft(profile: UserProfile) -> UserProfile:
     draft_path(key).parent.mkdir(parents=True, exist_ok=True)
     profile.saved = False
     profile.touch()
-    _write_safely(draft_path(key), profile.model_dump_json(indent=2))
+    _write_safely(draft_path(key), _profile_text(profile))
     return profile
 
 
@@ -197,7 +232,7 @@ def save_profile(profile: UserProfile) -> UserProfile:
     profile = reconcile_profile(profile)
     profile.saved = True
     profile.touch()
-    _write_safely(profile_path(key), profile.model_dump_json(indent=2))
+    _write_safely(profile_path(key), _profile_text(profile))
     return profile
 
 
@@ -210,16 +245,13 @@ def add_demo() -> None:
     if not (PROFILES_DIR.is_dir() and any(d.is_dir() for d in PROFILES_DIR.iterdir())):
         for person in (d for d in demo.iterdir() if d.is_dir()):
             shutil.copytree(person, PROFILES_DIR / person.name, dirs_exist_ok=True)
-            saved = PROFILES_DIR / person.name / "facts" / "profile.json"
-            if saved.exists():  # its file paths are kept relative in the demo: make them this PC's
-                saved.write_text(saved.read_text(encoding="utf-8").replace('"data/profiles/', f'"{PROFILES_DIR.as_posix()}/'), encoding="utf-8")
     done.write_text("", encoding="utf-8")
 
 
 def purge_unsaved_user_files() -> None:
     """Turn mistaken early saves (a profile.json not marked saved) into drafts."""
     for path in _saved_files():
-        profile = UserProfile.model_validate_json(path.read_text(encoding="utf-8"))
+        profile = read_profile(path)
         if profile.saved:
             continue
         save_draft(profile)

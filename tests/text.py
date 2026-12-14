@@ -67,4 +67,10 @@ for at in range(1000, 46000, 3000):  # typing: short ringing knocks
     clicks[at : at + 960] += (0.4 * np.sin(2 * np.pi * 300 * t[:960]) * np.exp(-t[:960] / 0.012)).astype(np.float32)
 check(_has_voice(clicks, 16000), False)
 check(_has_voice(np.random.default_rng(0).normal(0, 0.05, 48000).astype(np.float32), 16000), False)  # rain
+from app import storage  # noqa: E402
+
+for before in (r"C:\old place\data\profiles\jane\photo\a.jpg", "data/profiles/jane/photo/a.jpg"):
+    check(storage._stored(before), "data/profiles/jane/photo/a.jpg")
+    check(Path(storage._local(before)), PROFILES_DIR / "jane" / "photo" / "a.jpg")
+check(storage._local("/data/profiles/jane/photo/a.jpg"), "/data/profiles/jane/photo/a.jpg")  # a web address is not a file path
 print("PASS: text")
