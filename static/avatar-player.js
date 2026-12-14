@@ -178,6 +178,13 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
           if (destroyed) return;
           const foot = /^Thinking/.test(t) ? chatBrainFoot : /listening|^Listening/.test(t) ? chatEarsFoot : "";
           statusEl.textContent = t + foot;
+          // the microphone and camera in front of a line are drawn like the ones on their buttons, not as emoji
+          const lead = t.startsWith("🎤") ? "#chat-mic" : t.startsWith("📷") ? "#chat-cam" : "";
+          const icon = lead && stageEl.querySelector(`${lead} svg`)?.cloneNode(true);
+          if (icon) {
+            icon.classList.add("status-ico");
+            statusEl.replaceChildren(icon, t.slice(t.indexOf(" ")) + foot);
+          }
           statusEl.title = t + foot; // the whole line, when it is too long to fit
           if (/^Thinking/.test(t)) avatarFace?.settle(true); // the next waiting animation follows at once and the reply video takes over from a calm frame
         },
