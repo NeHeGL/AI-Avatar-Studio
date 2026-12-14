@@ -19,7 +19,7 @@ def _is_phantom(text: str, loud: bool = False, seconds: float = 0.0) -> bool:
     not an invention, so only the stock phrases and nonsense are rejected."""
     norm = lambda t: t.lower().strip(" .!?,")  # noqa: E731
     stock = {norm(p) for p in PHANTOMS}
-    if len(text) < 2 or norm(text) in stock:
+    if len(text) < 2 or norm(text) in stock or norm(text) in ("a", "an", "the", "and"):
         return True
     if seconds > 1.0 and len(re.findall(r"[a-z']+", text.lower())) / seconds > 5.5:
         return True  # nobody speaks that fast: the listening model is looping ("you you you you...")

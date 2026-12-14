@@ -146,8 +146,11 @@ def _write(messages: list[dict], temperature: float, max_tokens: int, image: str
 
 def _hear(audio: str) -> str:
     import librosa
+    import numpy as np
 
     x = librosa.load(io.BytesIO(base64.b64decode(audio)), sr=16000, mono=True)[0]
+    # A moment of silence on the end: without it the model does not notice the words have stopped and runs on, several times slower.
+    x = np.concatenate([x, np.zeros(8000, dtype=x.dtype)])
     with _ear:
         t = time.time()
         _wanted.set()
