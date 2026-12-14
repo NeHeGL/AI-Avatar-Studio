@@ -364,8 +364,10 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
                 return sent, b"", "", mood, False
             if before is not None:  # videos are made in the order they are said: each one starts where the one before ended
                 before.exception()
-            after["known"].wait()  # the video ends differently if another sentence follows; usually known by the time the voice is made
-            more = after["more"]
+            # The video ends differently if another sentence follows. The first one does not wait long to find out, so it starts sooner:
+            # if the reply is still being written by now, more is coming.
+            known = after["known"].wait(0.3 if index == 0 else None)
+            more = after["more"] if known else True
             t_b = time.time()
             vid = _talk_video_url(canonical_name, wav, chain=chain, index=index, more=int(more))
             _log(f"timing: sentence ready at +{t_a - t0:.1f}s | voice {t_b - t_a:.1f}s | video {time.time() - t_b:.1f}s | {sent[:40]!r}")
@@ -399,6 +401,7 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
                             index += 1
                             jobs.put(before)
                     finally:
+                        written.close()  # if nobody is listening any more, the model stops writing
                         if last:
                             last["known"].set()
             except Exception as exc:

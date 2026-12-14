@@ -26,7 +26,34 @@ BITS = int(os.environ.get("AVATAR_MINICPM_BITS") or 8)
 PORT = int(os.environ.get("AVATAR_MINICPM_PORT", "8773"))
 HEAR_AS = "Write down exactly what is said in this audio, in the language spoken. Output only those words."
 
-_lock = threading.Lock()  # one model: it writes or speaks, never both at once
+_lock = threading.Lock()  # one model: one reply is written at a time
+# Hearing goes first: you should not wait for the end of what it is saying to be heard. The writing pauses between two words meanwhile.
+_ear = threading.Lock()  # one thing heard at a time
+_wanted, _writing, _paused, _stop = (threading.Event() for _ in range(4))  # to be heard, a reply being written, it has paused, drop it
+
+
+def _between_words(model) -> None:
+    """Have the model check, after each word it writes, whether to wait (something to hear) or stop (nobody is listening)."""
+    import torch
+    from transformers import StoppingCriteria, StoppingCriteriaList
+
+    class Between(StoppingCriteria):
+        def __call__(self, input_ids, scores, **kwargs):
+            if _wanted.is_set():
+                _paused.set()
+                while _wanted.is_set():
+                    time.sleep(0.02)
+                _paused.clear()
+            return torch.full((input_ids.shape[0],), _stop.is_set(), dtype=torch.bool, device=input_ids.device)
+
+    generate = model.llm.generate
+
+    def checked(*args, **kwargs):
+        if kwargs.get("streamer") is not None:  # only replies are written word by word
+            kwargs["stopping_criteria"] = StoppingCriteriaList([Between()])
+        return generate(*args, **kwargs)
+
+    model.llm.generate = checked
 _model = None
 
 
@@ -66,6 +93,7 @@ def _load() -> None:
     model = _compressed()
     # the first reply after loading takes many times longer than the rest: do that one now, before anyone is waiting
     model.chat(msgs=[{"role": "user", "content": ["Say hello."]}], max_new_tokens=8, enable_thinking=False, generate_audio=False)
+    _between_words(model)
     _model = model
     _log(f"ready in {time.time() - t:.0f}s, {BITS}-bit, graphics memory {torch.cuda.memory_allocated() / 2**30:.1f} GB")
 
@@ -88,23 +116,31 @@ def _write(messages: list[dict], temperature: float, max_tokens: int, image: str
 
         msgs[-1]["content"].insert(0, Image.open(io.BytesIO(base64.b64decode(image.split(",", 1)[-1]))).convert("RGB"))
     with _lock:
+        with _ear:  # not while something is being heard
+            _stop.clear()
+            _paused.clear()
+            _writing.set()
         t = time.time()
         first = None
-        pieces = _model.chat(msgs=msgs, do_sample=True, temperature=temperature, max_new_tokens=max_tokens, stream=True,
-                             enable_thinking=False, use_tts_template=False, generate_audio=False, max_slice_nums=1)
-        pieces.timeout = 120  # if writing dies, do not wait for ever
         try:
-            for piece in pieces:
-                piece = _MARKS.sub("", piece)
-                if piece:
-                    first = first or time.time() - t
-                    yield piece
-        except GeneratorExit:  # the listener left early: the model is still writing, so keep the lock until it is done
-            for _ in pieces:
-                pass
-            raise
-        finally:  # (the words must not be read again once they have ended: the model's stream would then wait for ever)
-            _free()
+            pieces = _model.chat(msgs=msgs, do_sample=True, temperature=temperature, max_new_tokens=max_tokens, stream=True,
+                                 enable_thinking=False, use_tts_template=False, generate_audio=False, max_slice_nums=1)
+            pieces.timeout = 120  # if writing dies, do not wait for ever
+            try:
+                for piece in pieces:
+                    piece = _MARKS.sub("", piece)
+                    if piece:
+                        first = first or time.time() - t
+                        yield piece
+            except GeneratorExit:  # the listener left early: have the model stop, and keep the lock until it has
+                _stop.set()
+                for _ in pieces:
+                    pass
+                raise
+            finally:  # (the words must not be read again once they have ended: the model's stream would then wait for ever)
+                _free()
+        finally:
+            _writing.clear()
     _log(f"reply written in {time.time() - t:.1f}s, first words after {first or 0:.1f}s")
 
 
@@ -112,11 +148,17 @@ def _hear(audio: str) -> str:
     import librosa
 
     x = librosa.load(io.BytesIO(base64.b64decode(audio)), sr=16000, mono=True)[0]
-    with _lock:
+    with _ear:
         t = time.time()
-        said = _model.chat(msgs=[{"role": "user", "content": [x, HEAR_AS]}], do_sample=False, max_new_tokens=200,
-                           enable_thinking=False, use_tts_template=False, generate_audio=False)
-        _free()
+        _wanted.set()
+        try:
+            while _writing.is_set() and not _paused.is_set():
+                time.sleep(0.02)
+            said = _model.chat(msgs=[{"role": "user", "content": [x, HEAR_AS]}], do_sample=False, max_new_tokens=200,
+                               enable_thinking=False, use_tts_template=False, generate_audio=False)
+            _free()
+        finally:
+            _wanted.clear()
     said = (said if isinstance(said, str) else "".join(said)).replace("<unk>", "").strip()  # silence and noise come back as <unk>
     _log(f"heard {len(x) / 16000:.1f}s of audio in {time.time() - t:.1f}s")
     if "does not contain any speech" in said.lower():  # its own notes about noise, not something the person said
