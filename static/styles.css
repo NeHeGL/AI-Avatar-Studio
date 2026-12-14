@@ -1403,11 +1403,12 @@ body .subtitle:empty { display: none; }
 .voice-flow { min-height: 27rem; display: flex; flex-direction: column; }
 .voice-flow .step-actions { margin-top: auto; }
 .voice-flow .voice-review-audio { margin: 0 0 0.5rem; }
-/* one row: microphone, camera, back */
+/* the camera over the microphone, Back beside them */
+.dev-picks{flex:1;min-width:0;display:flex;flex-direction:column;gap:.4rem}
 .btn-row.chat-buttons{justify-content:center;flex-wrap:nowrap;align-items:center;gap:.6rem;max-width:34rem;margin-left:auto;margin-right:auto}
 .chat-buttons>button{padding-left:.9rem;padding-right:.9rem;white-space:nowrap}
-.dev-pick{flex:1;min-width:0;display:flex;align-items:center;gap:.55rem;padding-left:.2rem}
-.dev-pick select{flex:1;min-width:0;width:100%;padding:.55rem .4rem;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:#151821;color:inherit;text-overflow:ellipsis}
+.dev-pick{min-width:0;display:flex;align-items:center;gap:.55rem;padding-left:.2rem}
+.dev-pick select{flex:1;min-width:0;width:100%;padding:.4rem .4rem;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:#151821;color:inherit;text-overflow:ellipsis}
 .dev-pick.dev-off select{color:#ffb347;border-color:#ffb347}
 /* switched off: the same icon under a red "no" circle */
 .dev-ico{position:relative;display:inline-block;margin-right:.15rem}

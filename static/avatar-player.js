@@ -38,8 +38,10 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
     </form>
     <audio id="avatar-audio" preload="auto"></audio>
     <div class="avatar-actions btn-row chat-buttons">
-      <label class="dev-pick" title="Microphone"><span class="dev-ico">🎤</span><select id="chat-mic" aria-label="Microphone" disabled></select></label>
-      <label class="dev-pick" title="Camera"><span class="dev-ico">📷</span><select id="chat-cam" aria-label="Camera" disabled></select></label>
+      <div class="dev-picks">
+        <label class="dev-pick" title="Camera"><span class="dev-ico">📷</span><select id="chat-cam" aria-label="Camera" disabled></select></label>
+        <label class="dev-pick" title="Microphone"><span class="dev-ico">🎤</span><select id="chat-mic" aria-label="Microphone" disabled></select></label>
+      </div>
       <button type="button" class="btn-ghost" id="back-profile">Back to settings</button>
     </div>
     </div>
