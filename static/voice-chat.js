@@ -111,6 +111,7 @@ export function createVoiceChat(o) {
   // All said: your turn starts now, although the picture may still be settling.
   const allSaid = () => streamDone && voicesLeft === 0;
   let speechMs = 0;
+  let loudMs = 0; // how much of it was clearly above the room
   // Speaking up on its own: if the room stays quiet it says something now and then, less and less often, and after the last
   // attempt it gets bored and stays quiet until the person says something again.
   const quietGaps = o.quietGapsSec || [12, 24, 40, 70, 115, 190, 320]; // seconds of silence before each attempt (+-25%), then it gets bored
