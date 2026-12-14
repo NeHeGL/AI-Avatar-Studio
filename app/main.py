@@ -448,31 +448,27 @@ async def api_chat_turn(body: ChatTurnBody, request: Request) -> StreamingRespon
     """NDJSON stream: say (one per sentence, with WAV audio) -> done.
     The connection is watched all the time: when the page hangs up (you said something newer, or closed the chat) the reply is stopped at once, so no more
     voice or video is made for it."""
-    import asyncio
-
     from starlette.concurrency import iterate_in_threadpool
 
     cancel = threading.Event()
     gen = chat.turn_stream(body.canonical_name, body.text, body.token, body.nudge, cancel, body.played, body.image)
 
-    async def stream():
-        async def watch() -> None:
-            while True:
-                if await request.is_disconnected():
-                    cancel.set()
-                    return
-                await asyncio.sleep(0.1)
+    class Reply(StreamingResponse):
+        async def listen_for_disconnect(self, receive) -> None:
+            # Told the moment the page hangs up. (Asking request.is_disconnected() does not work: this listener takes the message first,
+            # and the reply was then only noticed as dropped once its next sentence had been made.)
+            await super().listen_for_disconnect(receive)
+            cancel.set()
 
-        watcher = asyncio.create_task(watch())
+    async def stream():
         try:
             async for chunk in iterate_in_threadpool(gen):
                 yield chunk
         finally:
-            watcher.cancel()
             cancel.set()
             threading.Thread(target=_close_reply, args=(gen,), daemon=True).start()
 
-    return StreamingResponse(stream(), media_type="application/x-ndjson")
+    return Reply(stream(), media_type="application/x-ndjson")
 
 
 def run(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True) -> None:

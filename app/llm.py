@@ -34,7 +34,15 @@ def _alternating(history: list[dict]) -> list[dict]:
     return out
 
 
-def _llm_stream(system: str, history: list[dict], temperature: float | None = None, max_tokens: int | None = None, image: str | None = None):
+def _llm_drop(rid: str) -> None:
+    """Nobody wants the reply with this id any more: the model stops writing it, or never starts."""
+    try:
+        urllib.request.urlopen(urllib.request.Request(MINICPM_URL + "/drop", json.dumps({"id": rid}).encode(), {"Content-Type": "application/json"}), timeout=5).close()
+    except OSError:
+        pass
+
+
+def _llm_stream(system: str, history: list[dict], temperature: float | None = None, max_tokens: int | None = None, image: str | None = None, rid: str = ""):
     """Stream the reply from MiniCPM (OpenAI-style streaming)."""
     msgs = [{"role": "system", "content": system}] + _alternating(history[-20:])
     if len(msgs) == 1:  # nothing from the person yet: the format needs at least one user message
@@ -45,6 +53,7 @@ def _llm_stream(system: str, history: list[dict], temperature: float | None = No
         data=json.dumps({
             **({"image": image} if image else {}),  # MiniCPM only: what the camera shows right now
             "model": "minicpm",
+            "id": rid,
             "messages": msgs,
             "stream": True,
             "temperature": LLM_TEMPERATURE if temperature is None else temperature,

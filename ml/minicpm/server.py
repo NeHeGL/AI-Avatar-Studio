@@ -32,6 +32,10 @@ _ear = threading.Lock()  # one thing heard at a time
 _wanted, _writing, _paused, _stop = (threading.Event() for _ in range(4))  # to be heard, a reply being written, it has paused, drop it
 
 
+_dropped: dict[str, float] = {}  # replies the app no longer wants, by their id
+_current = ""  # the id of the reply being written
+
+
 def _between_words(model) -> None:
     """Have the model check, after each word it writes, whether to wait (something to hear) or stop (nobody is listening)."""
     import torch
@@ -44,7 +48,7 @@ def _between_words(model) -> None:
                 while _wanted.is_set():
                     time.sleep(0.02)
                 _paused.clear()
-            return torch.full((input_ids.shape[0],), _stop.is_set(), dtype=torch.bool, device=input_ids.device)
+            return torch.full((input_ids.shape[0],), _stop.is_set() or _current in _dropped, dtype=torch.bool, device=input_ids.device)
 
     generate = model.llm.generate
 
@@ -108,14 +112,18 @@ def _free() -> None:
 _MARKS = re.compile(r"<\|[^>]*\|>|</?think>|<unk>")  # the model's own punctuation, not words
 
 
-def _write(messages: list[dict], temperature: float, max_tokens: int, image: str | None = None):
+def _write(messages: list[dict], temperature: float, max_tokens: int, image: str | None = None, rid: str = ""):
     """The reply, piece by piece as it is written."""
     msgs = [{"role": m["role"], "content": [m["content"]]} for m in messages]
     if image and msgs[-1]["role"] == "user":  # what the camera shows goes with the newest message
         from PIL import Image
 
         msgs[-1]["content"].insert(0, Image.open(io.BytesIO(base64.b64decode(image.split(",", 1)[-1]))).convert("RGB"))
+    global _current
     with _lock:
+        if rid in _dropped:
+            return  # given up on while it waited
+        _current = rid
         with _ear:  # not while something is being heard
             _stop.clear()
             _paused.clear()
@@ -211,8 +219,13 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
             if self.path == "/hear":
                 return self._send(200, "application/json", json.dumps({"text": _hear(data["audio"])}).encode())
+            if self.path == "/drop":
+                _dropped[data["id"]] = time.time()
+                for old in list(_dropped)[:-50]:
+                    _dropped.pop(old, None)
+                return self._send(200, "application/json", b"{}")
             if self.path == "/v1/chat/completions":
-                return self._stream(_write(data["messages"], data.get("temperature", 0.7), data.get("max_tokens", 280), data.get("image")))
+                return self._stream(_write(data["messages"], data.get("temperature", 0.7), data.get("max_tokens", 280), data.get("image"), data.get("id", "")))
             self._send(404, "text/plain", b"not found")
         except Exception as exc:
             _log("ERROR", repr(exc))

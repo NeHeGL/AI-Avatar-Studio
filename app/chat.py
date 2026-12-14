@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 
 from app import people as _people
-from app.llm import LLM_MODE, MINICPM_URL, _llm_stream, _log
+from app.llm import LLM_MODE, MINICPM_URL, _llm_drop, _llm_stream, _log
 from app.memory import _answer_guess, _compose_prompt, _look, _schedule_learning
 from app.prompts import GREETING_NUDGE, _intro_marker, _introduced_this_run, _nudge_prompt, _persona_brief
 from app.pronounce import _entered_text, _fix_names, _gather_pronunciations
@@ -292,6 +292,8 @@ def turn_stream(canonical_name: str, text: str | None, token: str | None = None,
     if not got:
         _log("the previous reply did not finish in time; going on")
     try:
+        if cancel is not None and cancel.is_set():
+            return  # dropped while it waited its turn: there is no one to answer
         sess.image = image
         _look(sess, image)
         yield from _turn(sess, canonical_name, text, nudge, cancel, played)
@@ -322,6 +324,7 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
     sess.busy = True
     prev_avatar = ""  # what it had just said before this turn, so a short answer ("June fifth") can be understood
     said: list[str] = []  # what has been handed to the page so far (tagged)
+    chain = uuid.uuid4().hex[:8]  # names this reply: to the model, and to the renderer, which carries the face on from sentence to sentence
     cancel = cancel or threading.Event()  # set when the page hangs up (you said something new, or closed the chat): no more voice or video is made for it
     try:
         if nudge:
@@ -352,8 +355,6 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
         # Overlap the work: the language model keeps writing while earlier sentences get their voice and video.
         jobs: "queue.Queue" = queue.Queue()
 
-        chain = uuid.uuid4().hex[:8]  # one reply: the renderer carries the face over from one of its sentences to the next
-
         def render_sentence(sent: str, mood: str, before, index: int, after: dict):
             if cancel.is_set():
                 return sent, b"", "", mood, False
@@ -381,7 +382,7 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
 
                     # people who run short phrases together ("flow") keep longer chunks, so their phrases are not cut apart
                     sizes = dict(first_min=30, first_max=60, later_min=50, later_max=110) if (getattr(sess, "voice_profile", None) or {}).get("flow") else {}
-                    written = _llm_stream(system, llm_history, image=getattr(sess, "image", None))
+                    written = _llm_stream(system, llm_history, image=getattr(sess, "image", None), rid=chain)
                     known = _people.get(sess.person)
                     tidied = tidy_stream(written, [m["content"] for m in llm_history if m["role"] == "assistant"],
                                          bool(nudge) or getattr(sess, "may_ask", True), known["name"] if known and nudge != GREETING_NUDGE else "")
@@ -458,4 +459,6 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
         _log("ERROR", repr(exc))
         yield _ev(type="error", message=f"{type(exc).__name__}: {exc}")
     finally:
+        if cancel.is_set():
+            _llm_drop(chain)
         sess.busy = False
