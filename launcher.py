@@ -93,16 +93,15 @@ def env_ready(app: Path) -> bool:
     return all((venv / "installed.txt").exists() for venv, *_ in installer(app).ENVS)
 
 
-def stop_old_servers() -> None:
-    ps = "foreach($p in 8765,8770,8771,8772,8773,8774){Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }}"
-    subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True)
+def stop_old_servers(app: Path) -> None:
+    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(app / "tools" / "stop.ps1")], capture_output=True)
 
 
 def start(app: Path, args: set[str]) -> int:
     bits = "4" if "--4bit" in args else "16" if "--16bit" in args else "8"
     env = dict(os.environ, AVATAR_WINDOW="web" if "--web" in args else "app", AVATAR_LLM_MODE="relaxed", AVATAR_MINICPM_BITS=bits, AVATAR_FACE_BITS="4")
     say("Closing any old AI Avatar Studio servers first ...")
-    stop_old_servers()
+    stop_old_servers(app)
     say("Starting AI Avatar Studio (the models start in the background) ...")
     return subprocess.run([str(app / "ml" / ".venv" / "Scripts" / "python.exe"), "start_all.py"], cwd=app, env=env).returncode
 
