@@ -10,7 +10,7 @@ I made this because I wanted to bring people back from the dead, even just for a
 
 ## New in this version
 
-**The engine has been replaced, and it now needs a 32 GB graphics card.**
+**The engine has been replaced, and it is designed for a 32 GB graphics card (24 GB may work in 4-bit mode).**
 
 - **One model hears, sees and replies.** MiniCPM-o 4.5 takes over from the separate speech-to-text and chat models. It listens to your voice itself and can look at you through the camera while you talk.
 - **Much faster speech.** Speech is now made about 3 to 4 times faster than it plays. Before, it took about twice as long to make as to play.
@@ -63,7 +63,7 @@ Listening, seeing, thinking, speaking and the face video all run on your own PC,
 
 ## Hardware
 
-An NVIDIA card with **32 GB** of graphics memory (developed on an RTX 5090), Windows 10/11, about **50 GB** of free disk space. Smaller cards are not supported: it has not been tried on a 24 GB card.
+Designed for an NVIDIA card with **32 GB** of graphics memory (developed on an RTX 5090). It **may run on a 24 GB card using the 4-bit launchers**, but that has not been tried. Windows 10/11, about **50 GB** of free disk space. Smaller cards are not supported.
 
 MiniCPM, the voice and the face share the card. Choose how MiniCPM is loaded by which launcher you start:
 
