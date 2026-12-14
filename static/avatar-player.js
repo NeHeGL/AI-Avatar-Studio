@@ -37,17 +37,17 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
       <button type="submit" class="btn-ghost">Send</button>
     </form>
     <audio id="avatar-audio" preload="auto"></audio>
-    <div class="avatar-actions btn-row" style="justify-content: center; flex-wrap: wrap; gap: 0.5rem;">
+    <div class="avatar-actions btn-row chat-buttons">
       <button type="button" class="btn-primary" id="chat-mute" disabled>Mute mic</button>
       <button type="button" class="btn-ghost" id="chat-camtoggle" disabled>Camera</button>
       <details class="chat-devices">
-        <summary class="btn-ghost" title="Choose microphone and camera">⚙ Devices</summary>
+        <summary class="btn-ghost" title="Choose microphone and camera">⚙</summary>
         <div class="chat-devices-menu">
           <label>Microphone <select id="chat-mic" disabled></select></label>
           <label>Camera <select id="chat-cam" disabled></select></label>
         </div>
       </details>
-      <button type="button" class="btn-ghost" id="back-profile">Back to profile settings</button>
+      <button type="button" class="btn-ghost" id="back-profile">Back to settings</button>
     </div>
     </div>
     </div>
