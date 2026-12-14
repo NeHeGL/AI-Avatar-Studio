@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import io
+import re
 import json
 import os
 import tempfile
@@ -101,9 +102,9 @@ def _hear(audio: str) -> str:
         _free()
     said = (said if isinstance(said, str) else "".join(said)).replace("<unk>", "").strip()  # silence and noise come back as <unk>
     _log(f"heard {len(x) / 16000:.1f}s of audio in {time.time() - t:.1f}s")
-    if "does not contain any speech" in said.lower():  # its own note about noise, not something the person said
+    if "does not contain any speech" in said.lower():  # its own notes about noise, not something the person said
         return ""
-    return said
+    return re.sub(r"\bno speech( was)? detected\b[.!]?", "", said, flags=re.I).strip()
 
 
 class Handler(BaseHTTPRequestHandler):
