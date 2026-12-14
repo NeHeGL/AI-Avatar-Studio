@@ -3,7 +3,7 @@
  * -> your unanswered line -> reply (/api/chat/turn) -> streamed sentences of reply audio, played one after another.
  * It listens only on your turn, and (with a webcam) only to someone facing the screen whose mouth is moving.
  */
-import { createFaceWatch } from "/static/face-watch.js?v=5";
+import { createFaceWatch } from "/static/face-watch.js?v=6";
 
 const MOUTH_SHARE = 0.3; // of the camera's looks while a sound lasts, how many must show your mouth moving
 
@@ -478,13 +478,13 @@ export function createVoiceChat(o) {
   }
 
   let micSource = null;
-  let micWanted = ""; // the latest choice: an earlier one that opens late is let go
+  let micWanted = true; // the latest choice: a microphone that opens late is let go
 
   /** Listen with this microphone ("" or one that has gone: the system's own choice; "off": none, the device is let go).
    *  Switching keeps the conversation going. */
-  async function openMic(deviceId) {
-    micWanted = deviceId;
-    muted = deviceId === "off";
+  async function openMic(on) {
+    micWanted = on;
+    muted = !on;
     lastState = "";
     const release = () => {
       micSource?.disconnect();
@@ -499,14 +499,8 @@ export function createVoiceChat(o) {
       return;
     }
     const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-    let next;
-    try {
-      next = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? { ...audio, deviceId: { exact: deviceId } } : audio });
-    } catch (e) {
-      if (!deviceId || e?.name === "NotAllowedError") throw e;
-      next = await navigator.mediaDevices.getUserMedia({ audio });
-    }
-    if (stopped || micWanted !== deviceId) {
+    const next = await navigator.mediaDevices.getUserMedia({ audio });
+    if (stopped || micWanted !== on) {
       next.getTracks().forEach((t) => t.stop());
       return;
     }
@@ -516,21 +510,15 @@ export function createVoiceChat(o) {
     micSource.connect(node);
   }
 
-  /** Watch with this camera; "off" for none (then any nearby voice counts, and the model is told it cannot see). */
-  async function openCamera(deviceId) {
+  /** Watch with the default camera, or let it go (then any nearby voice counts, and the model is told it cannot see). */
+  async function openCamera(on) {
     watch?.stop();
     watch = null;
     drop();
     lastState = "";
-    if (deviceId === "off") return;
+    if (!on) return;
     try {
-      let w;
-      try {
-        w = await createFaceWatch(deviceId);
-      } catch (e) {
-        if (!deviceId) throw e;
-        w = await createFaceWatch(); // the chosen one has gone
-      }
+      const w = await createFaceWatch();
       if (stopped) w.stop();
       else watch = w;
     } catch (e) {
@@ -539,7 +527,7 @@ export function createVoiceChat(o) {
   }
 
   const api = {
-    async start(micId, cameraId) {
+    async start(micOn, cameraOn) {
       const AC = window.AudioContext || window.webkitAudioContext;
       ctx = new AC();
       await ctx.resume();
@@ -549,14 +537,8 @@ export function createVoiceChat(o) {
       sink.gain.value = 0;
       node.connect(sink);
       sink.connect(ctx.destination);
-      await openMic(micId);
-      await openCamera(cameraId);
-      // no microphone chosen: use the camera's own, so sound and picture come from the same place
-      if (!micId && watch?.groupId) {
-        const own = (await navigator.mediaDevices.enumerateDevices()).find(
-          (d) => d.kind === "audioinput" && d.groupId === watch.groupId && d.deviceId !== "default" && d.deviceId !== "communications");
-        if (own) await openMic(own.deviceId);
-      }
+      await openMic(micOn);
+      await openCamera(cameraOn);
       nudgeTimer = setInterval(() => {
         if (muted) reportState();
         maybeNudge();
@@ -565,7 +547,6 @@ export function createVoiceChat(o) {
     openMic,
     openCamera,
     watching: () => !!watch,
-    micInUse: () => stream?.getAudioTracks()[0]?.getSettings().deviceId || "",
     /** Open the conversation: the model writes a proper hello for this person and this moment. */
     greet: async () => {
       try {

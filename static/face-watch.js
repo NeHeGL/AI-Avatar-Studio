@@ -66,9 +66,8 @@ export function createTalkTracker() {
 }
 
 /** Opens the webcam and watches it. Throws when there is no camera or face tracking cannot start. */
-export async function createFaceWatch(deviceId) {
-  const which = deviceId ? { deviceId: { exact: deviceId } } : { facingMode: "user" };
-  const stream = await navigator.mediaDevices.getUserMedia({ video: { ...which, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+export async function createFaceWatch() {
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
   try {
     const video = document.createElement("video");
     video.muted = true;
@@ -107,8 +106,6 @@ export async function createFaceWatch(deviceId) {
     }, TICK_MS);
     return {
       ...tracker,
-      /** Which physical device this is: its microphone carries the same one. */
-      groupId: stream.getVideoTracks()[0]?.getSettings().groupId || "",
       /** False once it can no longer see: the camera was unplugged or tracking keeps failing. */
       working: () => failures < 30 && stream.getVideoTracks()[0]?.readyState === "live",
       /** One still from the camera (a JPEG data URL), for a model that can see; null before the camera delivers pictures. */

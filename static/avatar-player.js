@@ -1,4 +1,4 @@
-import { createVoiceChat } from "/static/voice-chat.js?v=72";
+import { createVoiceChat } from "/static/voice-chat.js?v=73";
 import { loadAvatarFace } from "/static/avatar-face.js?v=46";
 
 /**
@@ -38,9 +38,9 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
     </form>
     <audio id="avatar-audio" preload="auto"></audio>
     <div class="avatar-actions btn-row chat-buttons">
-      <div class="dev-picks">
-        <label class="dev-pick" title="Camera"><span class="dev-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="M15 10.5 22 7v10l-7-3.5"/></svg></span><select id="chat-cam" aria-label="Camera" disabled></select></label>
-        <label class="dev-pick" title="Microphone"><span class="dev-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></span><select id="chat-mic" aria-label="Microphone" disabled></select></label>
+      <div class="dev-btns">
+        <button type="button" class="btn-ghost dev-btn" id="chat-mic" disabled><span class="dev-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></span><span class="dev-name">Mic on</span></button>
+        <button type="button" class="btn-ghost dev-btn" id="chat-cam" disabled><span class="dev-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="M15 10.5 22 7v10l-7-3.5"/></svg></span><span class="dev-name">Camera on</span></button>
       </div>
       <button type="button" class="btn-ghost" id="back-profile" title="Back to profile settings">Back</button>
     </div>
@@ -219,8 +219,8 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
         onLine: (who, text, replace) => addLine(who, text, replace),
         onSpeak: (text, secs) => addLine("avatar", text, false, secs),
       });
-      await chat.start(saved("mic"), saved("camera"));
-      void listDevices(); // trying the cameras must not delay the greeting
+      await chat.start(wanted("mic"), wanted("camera"));
+      showDevices();
       statusEl.classList.remove("attention"); // the microphone was allowed
       avatarFace = await avatarFaceReady;
       if (!avatarFace) statusEl.textContent = "No photo-real face for this person yet (showing the still photo); the voice chat still works.";
@@ -236,69 +236,39 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
     }
   }
 
-  // which microphone and camera to use, remembered on this PC
-  const micSel = stageEl.querySelector("#chat-mic");
-  const camSel = stageEl.querySelector("#chat-cam");
-  function saved(kind) {
-    return localStorage.getItem(`avatar.${kind}`) || "";
+  // the default microphone and camera, each with an off switch that is remembered on this PC
+  const micBtn = stageEl.querySelector("#chat-mic");
+  const camBtn = stageEl.querySelector("#chat-cam");
+  function wanted(kind) {
+    return localStorage.getItem(`avatar.${kind}`) !== "off";
   }
-  // some listed cameras never give a picture (virtual ones); each is tried once, and those are left out
-  const opens = new Map();
-  function camOpens(id) {
-    if (!opens.has(id)) {
-      opens.set(id, navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: id } } }).then(
-        (s) => (s.getTracks().forEach((t) => t.stop()), true),
-        () => false,
-      ));
-    }
-    return opens.get(id);
+  // a device that is off (or will not open) shows its icon crossed out and says so
+  function show(btn, name, on) {
+    btn.classList.toggle("dev-off", !on);
+    btn.querySelector(".dev-name").textContent = `${name} ${on ? "on" : "off"}`;
+    btn.title = `Turn the ${name.toLowerCase()} ${on ? "off" : "on"}`;
+    btn.disabled = false;
   }
-  async function listDevices() {
-    const all = await navigator.mediaDevices.enumerateDevices();
-    const real = (kind) => all.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications");
-    const cams = [];
-    for (const d of real("videoinput")) if (await camOpens(d.deviceId)) cams.push(d);
-    const mics = real("audioinput");
-    // what "not chosen" uses: the first camera; its own microphone while it is on, else the one the system uses
-    const system = all.find((d) => d.kind === "audioinput" && d.deviceId === "default");
-    const own = chat?.watching() && mics.find((d) => d.groupId === cams[0]?.groupId);
-    const defaultMic = own || mics.find((d) => d.groupId === system?.groupId) || mics[0];
-    const fill = (sel, found, standard, extra, chosen) => {
-      const name = (d, i) => (d.label || `${sel === micSel ? "Microphone" : "Camera"} ${i + 1}`).replace(/ \([0-9a-f]{4}:[0-9a-f]{4}\)$/i, "");
-      // the default device is listed as itself, marked; picking it leaves the choice automatic
-      const options = found.map((d, i) => (d === standard ? new Option(`${name(d, i)} (default)`, "") : new Option(name(d, i), d.deviceId)));
-      sel.replaceChildren(...options, ...extra);
-      sel.value = chosen === standard?.deviceId ? "" : chosen;
-      if (sel.selectedIndex < 0) sel.selectedIndex = 0;
-      sel.disabled = false;
-    };
-    fill(micSel, mics, defaultMic, [new Option("No microphone", "off")], saved("mic"));
-    fill(camSel, cams, cams[0], [new Option("No camera", "off")], saved("camera"));
-    showOff();
+  function showDevices() {
+    show(micBtn, "Mic", wanted("mic"));
+    show(camBtn, "Camera", !!chat?.watching());
   }
-  // a device that is off (or missing) shows its icon crossed out
-  function showOff() {
-    micSel.closest("label").classList.toggle("dev-off", micSel.value === "off");
-    camSel.closest("label").classList.toggle("dev-off", !chat?.watching());
-  }
-  const pick = (sel, kind, open) =>
-    sel.addEventListener("change", async () => {
-      localStorage.setItem(`avatar.${kind}`, sel.value);
-      sel.disabled = true;
+  const toggle = (btn, kind, open) =>
+    btn.addEventListener("click", async () => {
+      const on = btn.classList.contains("dev-off");
+      localStorage.setItem(`avatar.${kind}`, on ? "" : "off");
+      btn.disabled = true;
       try {
-        await chat?.[open](sel.value);
-        await listDevices();
+        await chat?.[open](on);
+        showDevices();
+        if (on && kind === "camera" && !chat?.watching()) statusEl.textContent = "Could not open the camera.";
       } catch (e) {
         statusEl.textContent = `Could not use that device: ${e.message || e}`;
+        btn.disabled = false;
       }
-      sel.disabled = false;
     });
-  pick(micSel, "mic", "openMic");
-  pick(camSel, "camera", "openCamera");
-  navigator.mediaDevices?.addEventListener?.("devicechange", () => {
-    opens.clear(); // something was plugged in or removed: try them again
-    if (!destroyed && chat) void listDevices();
-  });
+  toggle(micBtn, "mic", "openMic");
+  toggle(camBtn, "camera", "openCamera");
 
   stageEl.querySelector("#back-profile")?.addEventListener("click", () => hooks.onBackProfile?.());
   stageEl.querySelector("#chat-type")?.addEventListener("submit", (e) => {
