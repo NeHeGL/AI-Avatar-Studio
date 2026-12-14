@@ -124,7 +124,7 @@ def select(chunks: list[str], query: str, budget_tokens: int, core_words: int = 
     avg = (sum(len(d) for d in docs) / n) or 1.0
     q = set(words(query))
     scores = []
-    for i, d in enumerate(docs):
+    for d in docs:
         s = 0.0
         if d:
             tf: dict[str, int] = {}

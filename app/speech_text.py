@@ -178,7 +178,7 @@ def _clean(text: str) -> str:
 
 # How much of the first sentence is enough to start saying it, up to a comma. Shorter starts sooner, but then there is a gap mid-sentence
 # while the voice and face for the rest are made.
-OPENING = int(os.environ.get("AVATAR_OPENING") or 24)
+OPENING = int(os.environ.get("AVATAR_OPENING") or 32)
 _ASKS = re.compile(r"(?:\[\w+\]\s*)*(?:so |and |but )?(?:what|how|why|where|who|when|which|do|does|did|are|is|am|have|has|can|could|would|will)\b", re.I)
 
 

@@ -245,7 +245,7 @@ def _reply_video_url(canonical_name: str, wav_bytes: bytes, **join) -> str:
 
 def _talk_video_url(canonical_name: str, wav_bytes: bytes, **join) -> str:
     """Video for this sentence from the local FlashHead render service; "" if turned off (AVATAR_REPLY_VIDEO=off) or on any problem."""
-    if os.environ.get("AVATAR_REPLY_VIDEO", "ditto").strip().lower() in ("off", "0", "no", "none"):
+    if os.environ.get("AVATAR_REPLY_VIDEO", "on").strip().lower() in ("off", "0", "no", "none"):
         return ""
     return _reply_video_url(canonical_name, wav_bytes, **join)
 

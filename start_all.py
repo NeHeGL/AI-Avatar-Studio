@@ -146,7 +146,7 @@ def _watch() -> None:
 
 def _shutdown() -> None:
     _stop.set()
-    for name, p in _procs.items():
+    for p in _procs.values():
         if p is not None and p.poll() is None:
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
 

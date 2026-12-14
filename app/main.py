@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 
 from app import capture, chat, learned, walkthrough
 from app.storage import list_saved_names
-from app.storage import DATA_ROOT, migrate_legacy_layout, profile_dir, purge_unsaved_user_files
+from app.storage import DATA_ROOT, add_demo, migrate_legacy_layout, profile_dir, purge_unsaved_user_files
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
@@ -141,6 +141,7 @@ class FactsBody(BaseModel):
 
 @app.on_event("startup")
 def startup() -> None:
+    add_demo()
     migrate_legacy_layout()
     purge_unsaved_user_files()
     chat.warmup()  # get the models ready now, so they are ready by the time a person is picked

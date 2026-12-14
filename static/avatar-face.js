@@ -138,7 +138,8 @@ export async function loadAvatarFace(stageEl, profile, opts = {}) {
   const bankWatch = setInterval(() => {
     if (disposed) return;
     // a reply finished a while ago and nothing new started (e.g. waiting for the next sentence): keep animating
-    if (mainActive && !current && bankOn() && Date.now() - mainIdleSince > 4500) {
+    // (long enough for a slow next sentence: switching away and back moves the head twice)
+    if (mainActive && !current && bankOn() && Date.now() - mainIdleSince > 10000) {
       mainActive = false;
       clearTimeout(resumeTimer);
       bankVideo.style.opacity = "0";

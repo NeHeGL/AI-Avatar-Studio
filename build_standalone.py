@@ -28,7 +28,7 @@ FILES = [
     "ml/minicpm/server.py", "ml/minicpm/requirements.txt", "ml/voice/server.py", "ml/voice/requirements.txt",
     "ml/realtime/flashhead_render_server.py", "ml/realtime/setup_flashhead.py",
 ]
-DIRS = ["app", "static", "ml/realtime/flashhead_stubs"]
+DIRS = ["app", "static", "demo", "ml/realtime/flashhead_stubs"]
 SKIP_PARTS = {"__pycache__"}
 SKIP_SUFFIX = {".pyc"}
 

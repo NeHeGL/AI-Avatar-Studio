@@ -15,7 +15,11 @@ I made this because I wanted to bring people back from the dead, even just for a
 - **One model hears, sees and replies.** MiniCPM-o 4.5 takes over from the separate speech-to-text and chat models. It listens to your voice itself and can look at you through the camera while you talk.
 - **Much faster speech.** Speech is now made about 3 to 4 times faster than it plays. Before, it took about twice as long to make as to play.
 - **Why the voice is still Qwen3-TTS.** MiniCPM can speak too, but in our listening the Qwen3-TTS voices sounded far more like the person. So MiniCPM does the thinking and Qwen3-TTS does the talking.
-- **Smoother face.** Each sentence now carries on from where the last one ended, which cuts down the jumps.
+- **Replies start sooner.** It starts speaking at the first comma, and the face plays while it is still being rendered. On an RTX 5090 the first sound usually comes 2.5 to 5 seconds after your words appear.
+- **Smoother face.** Each sentence carries on from where the last one ended, and the head is eased back to rest more slowly when it has moved far.
+- **Ignores noise.** Typing, rain and knocks are no longer turned into words.
+- **Mic and Camera buttons** on the chat screen.
+- **A demo to try.** Franklin D. Roosevelt, an AI imitation made from public-domain material, is there on a first start.
 - **Remembers people.** It recognises faces, greets people by name, and corrects what it learned when you correct it.
 - **More natural talk.** Fewer questions back at you and less repeating itself.
 - **Cleaner shutdown.** Closing the window stops everything.
@@ -34,7 +38,7 @@ I made this because I wanted to bring people back from the dead, even just for a
 
 ## Your first avatar
 
-No people, photos or recordings come with the program. You add your own:
+On a first start there is one demo person, **Franklin D. Roosevelt**: an AI imitation made from a public-domain portrait and a piece of his first Fireside Chat ([details](demo/README.md)). Nothing it says is his. Delete it whenever you like. To add your own:
 
 1. Start the app and enter a name.
 2. Add a photo (webcam or upload): a clear, front-facing photo with open eyes works best.
@@ -48,10 +52,12 @@ Only use the face and voice of people you have the right to use. What you add st
 A conversation feels dead if every reply has a pause in front of it, so a lot of the work here is hiding or removing delays:
 
 - Every model is loaded at start-up (with a progress screen), so the first reply is not slow.
-- Replies are spoken and animated sentence by sentence. Qwen3-TTS runs through [faster-qwen3-tts](https://github.com/andimarafioti/faster-qwen3-tts), which makes speech faster than it plays.
+- Replies are spoken and animated in parts while the model is still writing: the first part ends at a comma, so it starts sooner.
+- The face video is played while it is still being rendered. Set `AVATAR_STREAM_VIDEO=off` to make each clip whole first.
+- Qwen3-TTS runs through [faster-qwen3-tts](https://github.com/andimarafioti/faster-qwen3-tts), which makes speech faster than it plays.
 - Each sentence's video carries on from the last frames of the one before; only the last returns to the resting face.
 - While it waits or thinks, the face keeps moving: a set of calm idle animations plays, each starting and ending on the same resting face.
-- The status line always says what is happening: **Thinking**, **Speaking** or **Listening**. The microphone is closed while it speaks, so it never hears itself. With a webcam it only takes in speech while someone facing the screen is moving their mouth.
+- The status line always says what is happening: **Thinking**, **Speaking** or **Listening**. The microphone is ignored while it speaks, so it never hears itself. Sound with no human voice in it is dropped before the model hears it (whispering is dropped too). With a webcam it only takes in speech while someone facing the screen is moving their mouth.
 
 ## Privacy
 

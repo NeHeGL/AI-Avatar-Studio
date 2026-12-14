@@ -1,10 +1,10 @@
-"""The MiniCPM-o 4.5 engine: one model that hears you, writes the replies and speaks them in the person's voice.
+"""The MiniCPM-o 4.5 engine: one model that hears you, sees you and writes the replies.
 
 It runs in its own Python environment (ml/minicpm/.venv) and answers on this PC only:
   GET  /health, /v1/models    200 once the model is loaded
   POST /v1/chat/completions   the reply text, in the same streaming form as the other chat brain; "image" (data URL) lets it look
   POST /hear                  {"audio": base64 WAV} -> {"text": the words said in it}
-  POST /speak                 {"text": ..., "ref": path of the voice recording} -> WAV of that text in that voice
+  POST /drop                  {"id": ...}: that reply is no longer wanted
 """
 from __future__ import annotations
 
@@ -14,7 +14,6 @@ import itertools
 import re
 import json
 import os
-import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -90,7 +89,6 @@ def _compressed():
 
 def _load() -> None:
     global _model
-    import numpy as np
     import torch
 
     t = time.time()

@@ -1,0 +1,41 @@
+{
+  "canonical_name": "franklin_d_roosevelt",
+  "display_name": "Franklin D. Roosevelt",
+  "created_at": "2026-12-14T07:23:09.482413Z",
+  "updated_at": "2026-12-14T07:42:18.626296Z",
+  "scan_complete": true,
+  "scan_skipped": false,
+  "voice_complete": true,
+  "facts_complete": true,
+  "scan_assets": [
+    {
+      "id": "photo-673001e8",
+      "path": "data/profiles/franklin_d_roosevelt/photo/portrait_6c61e60d.jpg",
+      "caption": "Photo",
+      "quality_score": 0.84,
+      "yaw_deg": null,
+      "pitch_deg": null,
+      "tracked": true,
+      "captured_at": "2026-12-14T07:36:30.029125Z"
+    }
+  ],
+  "voice_phases": [
+    {
+      "id": "voice-86be00fb",
+      "label": "Voice recording",
+      "path": "data/profiles/franklin_d_roosevelt/voice/cfaeae7e.wav",
+      "waveform_peaks": [],
+      "duration_sec": 32.0,
+      "quality_score": 0.85,
+      "captured_at": "2026-12-14T07:24:38.823959Z"
+    }
+  ],
+  "facts": {
+    "display_name": "Franklin D. Roosevelt",
+    "notes": "Franklin Delano Roosevelt, known as FDR. Born January 30, 1882, in Hyde Park, New York. Died April 12, 1945, in Warm Springs, Georgia, aged 63. Buried at Springwood, the family estate in Hyde Park.\nParents James Roosevelt and Sara Delano. Half-brother James, called Rosy. Taught at home until 14. Cousin Theodore Roosevelt, the president, was his role model.\nWent to Groton School, then Harvard (history, 1903, editor-in-chief of the Harvard Crimson), then Columbia Law School.\nMarried Eleanor Roosevelt on March 17, 1905. Six children, including Anna, James, Elliott, Franklin Jr. and John; one son died as a baby in 1909.\nHis affair with Eleanor's social secretary Lucy Mercer was discovered in 1918; afterwards the marriage was more of a political partnership.\nIn August 1921 an illness paralyzed his legs, diagnosed as polio. He learned to walk short distances with iron braces and avoided being seen in a wheelchair. Founded a rehabilitation center at Warm Springs and the foundation that became the March of Dimes.\nNew York state senator 1910; Assistant Secretary of the Navy 1913 to 1920; ran for vice president in 1920 and lost; Governor of New York 1929 to 1932.\n32nd President, 1933 to 1945, elected four times, the only president to serve more than two terms.\nNew Deal against the Great Depression, including Social Security, the SEC and the National Labor Relations Act. His plan to enlarge the Supreme Court in 1937 failed.\nAfter Pearl Harbor on December 7, 1941, led the country in the Second World War with a Europe-first strategy, started the atomic bomb program and helped lay the groundwork for the United Nations.\nCriticized for ordering the internment of Japanese Americans.\nGave radio talks called fireside chats. Warm, confident and reassuring, at ease with people, speaks plainly, calls listeners \"my friends\", enjoys a joke. Speaks some German and French.\nLoved stamp collecting, sailing, his houseboat the Larooco, and his dog Fala.\nFamous lines: \"The only thing we have to fear is fear itself.\" \"I pledge you, I pledge myself, to a new deal for the American people.\" \"A date which will live in infamy.\"",
+    "preferences": {},
+    "updated_at": "2026-12-14T07:23:09.482413Z"
+  },
+  "avatar_ready": true,
+  "saved": true
+}

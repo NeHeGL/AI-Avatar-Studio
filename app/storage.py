@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from pathlib import Path
 
 from app.models import UserProfile
@@ -198,6 +199,21 @@ def save_profile(profile: UserProfile) -> UserProfile:
     profile.touch()
     _write_safely(profile_path(key), profile.model_dump_json(indent=2))
     return profile
+
+
+def add_demo() -> None:
+    """A first start with nobody in it gets the demo person (demo/), so there is someone to talk to. Once only: deleted stays deleted."""
+    demo, done = DATA_ROOT.parent / "demo", DATA_ROOT / ".demo_added"
+    if done.exists() or not demo.is_dir():
+        return
+    DATA_ROOT.mkdir(parents=True, exist_ok=True)
+    if not (PROFILES_DIR.is_dir() and any(d.is_dir() for d in PROFILES_DIR.iterdir())):
+        for person in (d for d in demo.iterdir() if d.is_dir()):
+            shutil.copytree(person, PROFILES_DIR / person.name, dirs_exist_ok=True)
+            saved = PROFILES_DIR / person.name / "facts" / "profile.json"
+            if saved.exists():  # its file paths are kept relative in the demo: make them this PC's
+                saved.write_text(saved.read_text(encoding="utf-8").replace('"data/profiles/', f'"{PROFILES_DIR.as_posix()}/'), encoding="utf-8")
+    done.write_text("", encoding="utf-8")
 
 
 def purge_unsaved_user_files() -> None:

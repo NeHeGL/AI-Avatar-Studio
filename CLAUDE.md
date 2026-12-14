@@ -15,13 +15,12 @@ Next big goal: a live, real-time avatar (a home-PC version of Nuance Labs' Emma)
 
 ## Current state (2026-12-13)
 
-This folder is the only working copy. Engine: MiniCPM-o 4.5 (hearing, sight, replies), Qwen3-TTS through faster-qwen3-tts (ml/voice, port 8774),
+Engine: MiniCPM-o 4.5 (hearing, sight, replies), Qwen3-TTS through faster-qwen3-tts (ml/voice, port 8774),
 FlashHead-Lite face in 4-bit. The old Gemma/Whisper engine is removed; a 32 GB card is required.
 
 - Run: six "AI Avatar Studio App|Web (16|8|4-bit).bat" files (8-bit is named "recommended") call tools/start.bat; Stop AI Avatar Studio.bat.
 - Install: install.bat and the exe both use installer.py (uv, three venvs, models, FFmpeg). Each venv has a pinned requirements file.
   mediapipe is added with --no-deps (0.10.9 is gone from PyPI; newer ones ask for numpy<2).
-- Commits are local only, not pushed.
 
 Open:
 - 16-bit overflows graphics memory into system RAM during chat; the user is judging 8-bit reply quality.
@@ -37,13 +36,15 @@ app/chat.py is split into llm, voice, prompts, memory, pronounce, speech_text.
 Replies are streamed sentence by sentence (tags backup-before-streaming, backup-before-hearing-first). In ml/minicpm/server.py hearing pauses
 the writing, and /drop abandons a reply. Never read the model's word stream again after it ends: it waits for ever.
 Noise: app/voice.py _has_voice (Praat: a pitch held 60 ms) drops typing/rain/knocks before the model hears them; whispers are dropped too.
-(Silero VAD would be the sturdier choice; installing it was blocked by Claude Code's auto mode on 2026-12-14.)
+(Silero VAD would be the sturdier choice.)
 Face video is streamed while it is rendered (renderer writes fragmented MP4, no sound; app serves it at /api/reply-video; a ".writing"
 file beside it until done). AVATAR_STREAM_VIDEO=off: the old whole-file way. Before it: tag backup-before-video-streaming.
 Delay, measured 2026-12-14 (8-bit): first sound 2.5-5 s after your words arrive (plus 1-1.6 s end-of-speech wait and hearing). Per chunk:
 model, then voice (~0.4x its length), then about 1 s until the face can start.
-The first sentence is released clause by clause (AVATAR_OPENING, 24 characters); note-taking gives way to a reply (app/memory.py _stop_notes).
+The first sentence is released clause by clause (AVATAR_OPENING, 32 characters); note-taking gives way to a reply (app/memory.py _stop_notes).
 Still open: pauses of up to 3 s near the start of long answers; the small model dodges or answers oddly at times.
+Demo: demo/franklin_d_roosevelt (public domain, the only person ever published; data/ is never committed), copied in on a first start with
+nobody there (app/storage.py add_demo).
 Chat screen: Mic and Camera on/off buttons, default devices only.
 
 Voices: the clip picked on the Voice screen (voice/selected.txt) is used alone; with none picked, voice/reference.wav as it is, else every recording.

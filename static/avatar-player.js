@@ -1,5 +1,5 @@
 import { createVoiceChat } from "/static/voice-chat.js?v=75";
-import { loadAvatarFace } from "/static/avatar-face.js?v=47";
+import { loadAvatarFace } from "/static/avatar-face.js?v=48";
 
 /**
  * The chat avatar: the person's photo with its waiting animations and lip-sync reply videos, plus the voice chat.

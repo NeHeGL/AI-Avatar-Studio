@@ -46,6 +46,7 @@ W2V = str(FH / "models" / "wav2vec2-base-960h")
 SEED = 42
 TAIL_S = 0.6        # silence added after the speech, so the head settles before the clip ends
 EASE_FRAMES = 16    # the last 0.64 s blend onto the rest frame (a shorter blend reads as a snap from the talking pose to the waiting animation)
+EASE_MAX = 32       # ...and longer, up to 1.3 s, the farther the head has to travel: some people move a lot while they talk
 EASE_IN_FRAMES = 14  # the first 0.56 s blend from the rest frame into the talking
 TMP = ROOT / "data" / "tmp_render"
 
@@ -214,7 +215,7 @@ def render_reply(wav_bytes: bytes, source: Path, out_mp4: Path, chain: str = "",
         # a reply starts exactly on the rest frame and lands exactly back on it, so it joins the waiting animations; between its sentences
         # the face just carries on
         n_in = 0 if start is not None else EASE_IN_FRAMES
-        n_out = 0 if more else min(EASE_FRAMES, total)
+        n_out = 0 if more else min(EASE_MAX, total)  # how many are held back; how many are blended is decided once they exist
         out_mp4.parent.mkdir(parents=True, exist_ok=True)
         marker.touch()
         proc = subprocess.Popen(
@@ -241,10 +242,16 @@ def render_reply(wav_bytes: bytes, source: Path, out_mp4: Path, chain: str = "",
                 write(made[sent:upto], ease_in=n_in if sent == 0 else 0)
                 sent = upto
             left = -(-(total - len(made)) // len(block))  # blocks still to make
-            if ready and left > 0 and left * (time.time() - began) / n * 1.3 + 0.3 < sent / 25:
+            # (a wide margin: the voice and the next reply use the same card, and a picture that runs out stops the voice too)
+            if ready and left > 0 and left * (time.time() - began) / n * 2.0 + 0.6 < sent / 25:
                 ready()
                 ready = None
-        write(made[sent:total], ease_out=n_out)
+        tail = made[sent:total]
+        if n_out:
+            M = _align_to(tail[0], rest)  # how far from the rest frame the head is where the blend would begin
+            away = 0.0 if M is None else float(np.linalg.norm(M @ np.array([256, 256, 1.0]) - 256))
+            n_out = min(n_out, int(EASE_FRAMES + 1.6 * away))
+        write(tail, ease_out=n_out)
         proc.stdin.close()
         if proc.wait() != 0:
             raise RuntimeError("ffmpeg could not write the reply video")

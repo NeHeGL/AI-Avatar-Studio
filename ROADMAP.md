@@ -10,9 +10,10 @@ changes: most of the pipeline is built around finished clips, not streams.
 ### Where we are now
 
 - Pipeline: MiniCPM-o (hearing and replies) -> voice (Qwen3-TTS) -> face video (SoulX-FlashHead-Lite) -> play.
-- Replies are spoken sentence by sentence, but each sentence's face video is generated as a whole clip, and
-  "waiting" animations cover the gaps. First sound comes 7 to 10 seconds after the user stops talking (README).
-- The face clip generation is the part that keeps it from being live.
+- Replies are spoken in parts while the model writes, and each part's face video plays while it is still being
+  rendered; "waiting" animations cover the gaps. On an RTX 5090 first sound comes about 4 to 7 seconds after the
+  user stops talking (end-of-speech wait, hearing, model, voice, about 1 second of face).
+- The model's writing speed (8-bit) and the voice taking a whole part at a time are now as large as the face.
 
 ### What has to change
 

@@ -40,3 +40,6 @@ _archive/
 *.pem
 *.key
 *.bundle
+
+# the one person that is published: a public-domain demo
+!demo/**
