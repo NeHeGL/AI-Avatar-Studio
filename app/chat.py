@@ -24,7 +24,7 @@ from app.llm import LLM_MODE, MINICPM_URL, _llm_stream, _log
 from app.memory import _answer_guess, _compose_prompt, _look, _schedule_learning
 from app.prompts import GREETING_NUDGE, _intro_marker, _introduced_this_run, _nudge_prompt, _persona_brief
 from app.pronounce import _entered_text, _fix_names, _gather_pronunciations
-from app.speech_text import _TAG, _clean, _is_echo, _is_phantom, _sentences, _split_mood
+from app.speech_text import _TAG, _clean, _is_echo, _is_phantom, _sentences, _split_mood, drop_tacked_on_question, drop_said_before
 from app.voice import SR_IN, VOICE_URL, _Cancelled, _load_any_audio, _lock, _models, _speak, _state, _use_voice, _voice_profile
 
 
@@ -383,7 +383,13 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
 
                     # people who run short phrases together ("flow") keep longer chunks, so their phrases are not cut apart
                     sizes = dict(first_min=30, first_max=60, later_min=50, later_max=110) if (getattr(sess, "voice_profile", None) or {}).get("flow") else {}
-                    for sent in _sentences(_llm_stream(system, llm_history, image=getattr(sess, "image", None)), **sizes):
+                    written = _llm_stream(system, llm_history, image=getattr(sess, "image", None))
+                    # MiniCPM hands over the whole reply at once, so tidying it first costs no time
+                    reply = drop_said_before("".join(written), [m["content"] for m in llm_history if m["role"] == "assistant"])
+                    if not nudge and not getattr(sess, "may_ask", True):
+                        reply = drop_tacked_on_question(reply)
+                    written = iter([reply])
+                    for sent in _sentences(written, **sizes):
                         if cancel.is_set():
                             break
                         sent, mood = _split_mood(sent, mood)

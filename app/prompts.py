@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import re
 from pathlib import Path
 
@@ -90,12 +91,32 @@ def _persona_brief(canonical_name: str, facts_text: str) -> dict:
     except Exception as exc:  # the avatar still works without a brief
         _log("persona brief not made:", exc)
     return brief
+# A small model follows "this time, do this" far better than "vary what you do", so each reply is nudged one way (see reply_move). The nudge
+# goes right after what the person said, where it is heeded most.
+_MOVES = {"react": 30, "self": 20, "joke": 20, "sight": 10, "ask": 20}
+_MOVE_TEXT = {
+    "react": "just react, with a thought of your own, and ask nothing",
+    "self": "answer, then say something about yourself (a memory, a taste, an opinion), and ask nothing",
+    "joke": "be playful: a light joke or tease about what was said, unless the moment is serious, and ask nothing",
+    "sight": "answer, then remark on something you can see that you have not mentioned yet (their clothes, what they hold, their face), and ask nothing",
+    "ask": "answer, then you may ask one ordinary question, the kind a friend would",
+}
+
+
+def reply_move(can_see: bool) -> tuple[str, bool]:
+    """The nudge for one reply, picked at random: (the note, whether this reply may ask something)."""
+    moves = [m for m in _MOVES if m != "sight" or can_see]
+    move = random.choices(moves, [_MOVES[m] for m in moves])[0]
+    return f"(For this reply: {_MOVE_TEXT[move]}. Do not mention this note.)", move == "ask"
+
+
 NO_SIGHT = "You cannot see them: you have no camera, only the words they say to you."
 
 
 SIGHT = ("You can see them through their camera: with each message you get a picture of how things look right now. Use it the way a friend would: "
-         "notice what they hold up or what has changed, and answer what they ask about it. Do not describe the picture unprompted every time, "
-         "and never claim to see something that is not there.")
+         "notice what they hold up or what has changed, and answer what they ask about it. Now and then, without being asked, say something about what you see "
+         "(what they are wearing or holding, the room behind them, their expression), kindly or with a bit of humour, but not in every reply. "
+         "Never claim to see something that is not there.")
 
 
 def _build_system(display_name: str, notes: str, brief: dict | None = None, learned_lines: list[str] | None = None) -> str:
@@ -188,9 +209,10 @@ def _build_system(display_name: str, notes: str, brief: dict | None = None, lear
         "unless the other person is sharing something sad."
     )
     conversational = (
-        "BE GOOD COMPANY. Respond to what they actually said, add a small thought of your own, and often finish with one natural follow-up question, "
-        "the way a friend does. Ordinary life is all fair game: food, music, movies, weather, the season, hobbies, travel, work, tech, pets, sports, "
-        "silly what-ifs, plans for the weekend. You may have light opinions and tastes (a favourite snack, a view on pineapple on pizza) as long as "
+        "BE GOOD COMPANY. Talk the way people really do. Respond to what they actually said, then add something of your own: an opinion, a small "
+        "story about yourself, a joke, something you noticed. You do NOT need to end with a question, and most replies should not: a reply that "
+        "simply says something is good. Ask only when you really want to know, the ordinary things people ask each other. Ordinary life is all fair game: food, music, movies, weather, the season, hobbies, travel, work, tech, pets, sports, "
+        "silly what-ifs, plans for the weekend. You may have light opinions and tastes as long as "
         "they are harmless; just never invent facts about your personal history."
     )
     presence = (

@@ -19,8 +19,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-# 8 or 4: compress the language model as it loads, to take less graphics memory (16, the default: as downloaded)
-BITS = int(os.environ.get("AVATAR_MINICPM_BITS") or 16)
+# 8 or 4: compress the language model as it loads, to take less graphics memory (8 is the default; 16: as downloaded)
+BITS = int(os.environ.get("AVATAR_MINICPM_BITS") or 8)
 PORT = int(os.environ.get("AVATAR_MINICPM_PORT", "8773"))
 HEAR_AS = "Write down exactly what is said in this audio, in the language spoken. Output only those words."
 

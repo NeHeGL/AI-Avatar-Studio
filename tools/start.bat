@@ -7,6 +7,7 @@ cd /d "%~dp0.."
 :: app = its own window, web = a browser tab. The number is how MiniCPM is loaded (16 = as downloaded, 8 or 4 = compressed: less graphics memory).
 set AVATAR_WINDOW=%~1
 set AVATAR_MINICPM_BITS=%~2
+if not defined AVATAR_MINICPM_BITS set AVATAR_MINICPM_BITS=8
 set AVATAR_LLM_MODE=relaxed
 
 :: the face model compressed to 4-bit: about 2 GB less graphics memory

@@ -38,7 +38,7 @@ MiniCPM, the voice and the face share the card. Choose how MiniCPM is loaded by 
 | Launcher | MiniCPM | Graphics memory |
 |---|---|---|
 | **16-bit** | as downloaded | the most: little is left over, and if the card overflows into system RAM it slows to a crawl |
-| **8-bit** (recommended) | compressed as it loads | about 6 GB less; answered about as well as 16-bit in our tests |
+| **8-bit** (the default) | compressed as it loads | about 6 GB less; answered about as well as 16-bit in our tests |
 | **4-bit** | compressed further | the least |
 
 The face model is always loaded in 4-bit. Close other programs that use the graphics card.
@@ -52,7 +52,7 @@ You need an NVIDIA driver and an internet connection. Python does not need to be
 1. Download the `.zip` from the latest [Release](../../releases) and extract it where you want the app and its downloads to live.
 2. Run **AI-Avatar-Studio.exe**. It unpacks the app into an `AI Avatar Studio` folder beside it, sets up Python and the packages, and starts. The models download with progress on the start screen.
 
-It starts at 16-bit in its own window. Add `--8bit` or `--4bit`, and `--web` for a browser tab. Windows may warn about an unknown publisher, because the program is not signed: choose **More info**, then **Run anyway**.
+It starts at 8-bit in its own window. Add `--16bit` or `--4bit`, and `--web` for a browser tab. Windows may warn about an unknown publisher, because the program is not signed: choose **More info**, then **Run anyway**.
 
 ### From the source code
 

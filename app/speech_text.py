@@ -162,3 +162,22 @@ def _clean(text: str) -> str:
     text = re.sub(r"\((?:note|\w+)[^)]*\)", "", text, flags=re.I)  # stray "(...)" asides
     text = re.sub(r"\bNote:.*$", "", text, flags=re.I)
     return re.sub(r"[*_#`>]+", "", text).replace("\n", " ").strip()
+
+
+def drop_tacked_on_question(reply: str) -> str:
+    """The reply without the question stuck on its end. The model adds one to nearly everything it says, which turns talk into an interview.
+    A reply that is only a question, or that would be left with a scrap, stays as it is."""
+    parts = [p for p in re.split(r"(?<=[.!?])\s+", reply.strip()) if p]
+    keep = list(parts)
+    while keep and keep[-1].rstrip().endswith("?"):
+        keep.pop()
+    return " ".join(keep) if len(_TAG.sub("", " ".join(keep)).split()) >= 4 else reply
+
+
+def drop_said_before(reply: str, earlier: list[str]) -> str:
+    """The reply without sentences the avatar has already said in this chat (it likes to bring up the same shelf again). Left alone when
+    little else would remain."""
+    words = lambda t: " ".join(re.findall(r"[a-z0-9']+", _TAG.sub("", t).lower()))  # noqa: E731
+    said = words(" ".join(earlier))
+    keep = [p for p in re.split(r"(?<=[.!?])\s+", reply.strip()) if p and not (len(words(p).split()) >= 5 and words(p) in said)]
+    return " ".join(keep) if len(words(" ".join(keep)).split()) >= 4 else reply

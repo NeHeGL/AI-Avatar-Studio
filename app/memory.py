@@ -7,7 +7,7 @@ import threading
 
 from app import learned as _learned, people as _people, recall as _recall
 from app.llm import LLM_CTX, LLM_NUM_PREDICT, _llm_stream, _log
-from app.prompts import NO_SIGHT, SIGHT, _build_system
+from app.prompts import NO_SIGHT, SIGHT, _build_system, reply_move
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -106,8 +106,17 @@ def _compose_prompt(sess: "Session", canonical_name: str, query: str, history: l
     if getattr(sess, "image", None):
         system = system.replace(NO_SIGHT, SIGHT)
     history_budget = LLM_CTX - _recall.tokens_est(system) - LLM_NUM_PREDICT - 200
-    return system, _recall.fit_history(_asked_again(history), history_budget)
-# ---- what it learns on its own: read what the person said for lasting facts, a few seconds after the reply, never while a reply is being made
+    history = _recall.fit_history(_asked_again(history), history_budget)
+    sess.may_ask = True
+    said = history[-1]["content"] if history and history[-1]["role"] == "user" else "("
+    # the notes that open a chat or break a silence (in brackets) already say what to do. A question to the avatar is left to be answered
+    if not said.startswith("("):
+        note, sess.may_ask = reply_move(bool(getattr(sess, "image", None)))
+        if who and "ask" in who.split("WHO IS WITH YOU", 1)[-1]:
+            sess.may_ask = True  # it has been told to ask who this is
+        else:
+            history = history[:-1] + [{"role": "user", "content": f"{said}\n{note}"}]
+    return system, history# ---- what it learns on its own: read what the person said for lasting facts, a few seconds after the reply, never while a reply is being made
 LEARN_DELAY_S = 4.0
 _learn_lock = threading.Lock()
 
