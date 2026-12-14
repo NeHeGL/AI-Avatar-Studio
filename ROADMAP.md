@@ -9,7 +9,7 @@ changes: most of the pipeline is built around finished clips, not streams.
 
 ### Where we are now
 
-- Pipeline: speech recognition -> chat model -> voice (Qwen3-TTS) -> face video (SoulX-FlashHead-Lite) -> play.
+- Pipeline: MiniCPM-o (hearing and replies) -> voice (Qwen3-TTS) -> face video (SoulX-FlashHead-Lite) -> play.
 - Replies are spoken sentence by sentence, but each sentence's face video is generated as a whole clip, and
   "waiting" animations cover the gaps. First sound comes 7 to 10 seconds after the user stops talking (README).
 - The face clip generation is the part that keeps it from being live.
@@ -37,7 +37,7 @@ changes: most of the pipeline is built around finished clips, not streams.
 
 ### First steps
 
-1. Measure FlashHead's real per-frame speed on the RTX 5090 and on a 16 GB budget.
+1. Measure FlashHead's real per-frame speed on the RTX 5090.
 2. Prototype one real-time face model (mouth-only first, it is the simplest) driven by a recorded voice clip, next to
    the current FlashHead output, and compare look and speed.
 3. Only then rebuild the playback path as a stream (voice + frames), keeping the current clip mode as a fallback.

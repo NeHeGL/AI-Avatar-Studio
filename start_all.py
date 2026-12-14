@@ -1,12 +1,14 @@
 """Start AI Avatar Studio as ONE thing.
 
-The studio is three programs, each in its own Python environment (they use different libraries, so they cannot share one process):
-  - the app           http://localhost:8765  (this process: pages, chat, voice)
-  - the live face     http://localhost:8770  (real-time face + the saved waiting animations)
-  - the video renderer http://localhost:8771  (talking video of each spoken sentence)
+The studio is four programs. MiniCPM and the voice have their own Python environments (their libraries clash), so they are separate
+processes:
+  - the app            http://localhost:8765  (this process: pages, chat)
+  - MiniCPM            port 8773  (hears, sees and writes the replies)
+  - the voice          port 8774  (Qwen3-TTS)
+  - the video renderer port 8771  (talking video of each spoken sentence)
 
-This launcher runs the app in its own window, starts the other two hidden (their output goes to data/tmp_render/*.log), restarts
-either one if it crashes, and closes everything together when this window is closed (a Windows "job object" ties them to it).
+This launcher runs the app in its own window, starts the others hidden (their output goes to data/tmp_render/*.log), restarts one that
+crashes, and closes everything together when this process ends (a Windows "job object" ties them to it).
 """
 from __future__ import annotations
 
@@ -24,55 +26,28 @@ os.chdir(ROOT)
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import installer  # noqa: E402
+
+ML = ROOT / "ml"
 LOGS = ROOT / "data" / "tmp_render"
-BRAIN = ROOT / "brain"
-def _brain_model() -> Path:
-    """The model that fits this card, if it is there; otherwise any model the person put in brain/models."""
-    from app import hardware
-
-    # a model the person chose themselves wins: any file named custom-*.gguf in brain/models (their own pick, e.g. an uncensored one)
-    mine = next(iter(sorted((BRAIN / "models").glob("custom-*.gguf"))), None)
-    if mine is not None and not os.environ.get("AVATAR_VRAM_GB"):
-        return mine
-    want = BRAIN / "models" / hardware.tier()["brain_file"]
-    if want.exists() or os.environ.get("AVATAR_VRAM_GB"):  # a simulated smaller card must not fall back to a model that will not fit it
-        return want
-    return next(iter(sorted((BRAIN / "models").glob("*.gguf"))), want)
-
-
-BRAIN_PORT = int(os.environ.get("AVATAR_BRAIN_PORT", "8772"))
+def _when(ready: bool, folder: Path) -> Path:
+    """A service is started once its model is completely there (half a model would only make it crash)."""
+    return folder / ("server.py" if ready else "_model_not_downloaded_yet")
 
 
 def _video_files() -> Path:
-    """The video renderer needs its code and all its weights, which the app downloads on the first run. Until they are all there it is not
-    started (it would only crash, and use up the restarts the launcher allows); the launcher starts it as soon as they are."""
-    sys.path.insert(0, str(ROOT / "ml" / "realtime"))
-    import setup_flashhead
-
-    server = ROOT / "ml" / "realtime" / "flashhead_render_server.py"
-    return server if setup_flashhead.complete() else server.with_name("_video_not_downloaded_yet")
+    """The same for the video renderer, which needs its code, its weights and FFmpeg."""
+    return ML / "realtime" / ("flashhead_render_server.py" if installer.video_ready() else "_video_not_downloaded_yet")
 
 
-# (name, program, arguments, log file, file that must exist)
+# (name, program, arguments, log file, file that must exist). MiniCPM and the voice have their own Python environments (ml/*/.venv).
+MINICPM = ROOT / "ml" / "minicpm"
+VOICE = ROOT / "ml" / "voice"
 CHILDREN = [
-    ("chat brain", BRAIN / "bin" / "llama-server.exe",
-     lambda: ["-m", _brain_model(), "--alias", "brain", "--host", "127.0.0.1", "--port", BRAIN_PORT, "-c", os.environ.get("AVATAR_LLM_CTX", "4096"), "-ngl", "99", "-np", "1", "--jinja",
-                       # no "thinking" out loud: some models (Gemma 4) write their reasoning first, and the avatar would speak it
-                       "--reasoning", "off", "--reasoning-format", "deepseek", "--chat-template-kwargs", '{"enable_thinking": false}'],
-     "brain.out.log", lambda: _brain_model()),
+    ("minicpm", MINICPM / ".venv" / "Scripts" / "python.exe", [MINICPM / "server.py"], "minicpm.out.log", lambda: _when(installer.minicpm_ready(), MINICPM)),
+    ("voice", VOICE / ".venv" / "Scripts" / "python.exe", [VOICE / "server.py"], "voice.out.log", lambda: _when(installer.qwen_ready(), VOICE)),
     ("video renderer", Path(sys.executable), [ROOT / "ml" / "realtime" / "flashhead_render_server.py"], "flashhead.out.log", _video_files),
 ]
-
-# AVATAR_ENGINE=minicpm: one model writes and speaks the replies, so the chat brain is not started (its memory is needed)
-if os.environ.get("AVATAR_ENGINE", "").strip().lower() == "minicpm":
-    MINICPM = ROOT / "ml" / "minicpm"
-    CHILDREN[0] = ("minicpm", MINICPM / ".venv" / "Scripts" / "python.exe", [MINICPM / "server.py"], "minicpm.out.log",
-                   MINICPM / "model" / "config.json")
-
-# Qwen's voice in its faster form, when it is installed (ml/voice) and MiniCPM is not doing the speaking
-VOICE = ROOT / "ml" / "voice"
-if not (os.environ.get("AVATAR_ENGINE", "").strip().lower() == "minicpm" and os.environ.get("AVATAR_MINICPM_VOICE", "").strip().lower() == "minicpm"):
-    CHILDREN.append(("voice", VOICE / ".venv" / "Scripts" / "python.exe", [VOICE / "server.py"], "voice.out.log", VOICE / "server.py"))
 
 # ---- a Windows job object: when this process ends for any reason, everything in the job is closed too ----
 
@@ -129,17 +104,13 @@ def _start(name: str, exe: Path, args, log: str, needs, quiet: bool = False) -> 
     if not exe.exists() or not needs.exists():
         if quiet:
             return None
-        print(f"[{name}] not found ({exe if not exe.exists() else needs}); skipping" + ("  -> run install.bat" if name == "chat brain" else ""))
+        print(f"[{name}] not found ({exe if not exe.exists() else needs}); skipping" + "  -> run install.bat")
         return None
     LOGS.mkdir(parents=True, exist_ok=True)
     out = open(LOGS / log, "ab", buffering=0)
     out.write(f"\n=== {time.strftime('%H:%M:%S')} starting {name} ===\n".encode())
     flags = 0x08000000  # CREATE_NO_WINDOW: no console window of its own
     env = dict(os.environ)
-    from app import hardware
-
-    if hardware.tier()["name"] == "small" or env.get("AVATAR_ENGINE", "").lower() == "minicpm":
-        env["AVATAR_LEAN"] = "1"  # lean: the small (16 GB) tier, and beside MiniCPM, which fills the card
     p = subprocess.Popen([str(exe), *map(str, args)], cwd=str(ROOT), env=env, stdout=out, stderr=subprocess.STDOUT, creationflags=flags)
     if JOB:
         ctypes.windll.kernel32.AssignProcessToJobObject(JOB, wintypes.HANDLE(int(p._handle)))
@@ -193,8 +164,6 @@ if __name__ == "__main__":
     for name, exe, script, log, needs in CHILDREN:
         _procs[name] = _start(name, exe, script, log, needs)
     threading.Thread(target=_watch, daemon=True).start()
-    import installer
-
     installer.start_background()  # anything not installed yet (chat brain, video renderer) is fetched now, in the background
     try:
         from app.main import run

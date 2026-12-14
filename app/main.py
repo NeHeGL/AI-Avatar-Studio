@@ -133,7 +133,7 @@ class FactsBody(BaseModel):
 def startup() -> None:
     migrate_legacy_layout()
     purge_unsaved_user_files()
-    chat.warmup()  # load the chat brain, speech and voice now, so they are ready by the time a person is picked
+    chat.warmup()  # get the models ready now, so they are ready by the time a person is picked
     if _launch_browser and _launch_url:
 
         def _open() -> None:
@@ -355,33 +355,25 @@ def api_photoreal_prepare(body: PrepareBody) -> dict:
 
 @app.post("/api/chat/warmup")
 def api_chat_warmup() -> dict:
-    """Begin loading the chat brain, speech and voice models in the background; returns what is ready so far."""
+    """Begin getting the models ready in the background; returns what is ready so far."""
     return chat.warmup()
 
 
 @app.get("/api/hardware")
 def api_hardware() -> dict:
-    """The graphics memory found and which mode the models were chosen for (shown bottom left)."""
-    import os
-
+    """The graphics memory in use (shown bottom left)."""
     from app import hardware
 
-    t = hardware.tier()
-    label = {"large": "Full", "medium": "Medium", "small": "Compact"}[t["name"]]
     used = total = 0.0
     try:  # live numbers straight from the graphics card
         import subprocess
 
         out = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"],
                              capture_output=True, text=True, timeout=5).stdout.split(",")
-        used, total = max(0.0, float(out[0]) / 1024 - hardware.reserved_gb()), float(out[1]) / 1024  # a deliberate reserve (simulating a smaller card) is not the app's
+        used, total = float(out[0]) / 1024, float(out[1]) / 1024
     except Exception:
         pass
-    return {
-        "vram_gb": t["vram_gb"], "used_gb": round(used, 1),
-        "total_gb": round(t["vram_gb"] if os.environ.get("AVATAR_VRAM_GB") else (total or t["vram_gb"]), 1), "mode": label,
-        "simulated": bool(os.environ.get("AVATAR_VRAM_GB")), "brain": chat.brain_name(), "ears": "MiniCPM-o 4.5" if chat.MINICPM else t["whisper_name"],
-    }
+    return {"used_gb": round(used, 1), "total_gb": round(total or hardware.vram_gb(), 1)}
 
 
 @app.get("/api/chat/ready")
@@ -393,19 +385,6 @@ def api_chat_ready() -> dict:
 def api_chat_start(body: ChatStartBody) -> dict:
     """Load the speech models (first call takes a while) and prepare this profile's voice + persona."""
     return chat.start(body.canonical_name)
-
-
-class ChatPartialBody(BaseModel):
-    audio_base64: str
-
-
-@app.post("/api/chat/partial")
-def api_chat_partial(body: ChatPartialBody) -> dict:
-    """Live words while the person is still speaking (local Whisper on the audio so far)."""
-    try:
-        return {"text": chat.partial_text(body.audio_base64)}
-    except Exception:
-        return {"text": ""}
 
 
 class ChatHearBody(BaseModel):

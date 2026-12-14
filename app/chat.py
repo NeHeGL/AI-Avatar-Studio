@@ -1,6 +1,6 @@
-"""Spoken conversation with a profile's avatar: speech-to-text -> LLM -> cloned-voice TTS, streamed per sentence.
+"""Spoken conversation with a profile's avatar: speech-to-text -> reply -> cloned voice -> talking face, streamed per sentence.
 
-Models load once, on first use (GPU). The chat brain is the bundled llama.cpp server (brain/, started by start_all.py); override its address with AVATAR_LLM_URL.
+The models run as local services that start_all.py starts: MiniCPM (hearing, sight, replies), Qwen3-TTS (voice) and FlashHead (face).
 """
 from __future__ import annotations
 
@@ -30,13 +30,8 @@ from app import recall as _recall  # noqa: E402
 from app import topics as _topics  # noqa: E402
 if str(ML) not in sys.path:
     sys.path.insert(0, str(ML))
-LLM_MODEL = os.environ.get("AVATAR_LLM", "brain")
-# "minicpm": one model (ml/minicpm/server.py) hears you and writes the replies, in place of Whisper and the chat brain.
-# The voice stays Qwen3-TTS, which clones people far better; AVATAR_MINICPM_VOICE=minicpm lets MiniCPM speak too.
-MINICPM = os.environ.get("AVATAR_ENGINE", "").strip().lower() == "minicpm"
-MINICPM_VOICE = MINICPM and os.environ.get("AVATAR_MINICPM_VOICE", "").strip().lower() == "minicpm"
+# MiniCPM (ml/minicpm/server.py) hears you, sees you and writes the replies; Qwen3-TTS (ml/voice/server.py) speaks them
 MINICPM_URL = f"http://127.0.0.1:{os.environ.get('AVATAR_MINICPM_PORT', '8773')}"
-LLM_URL = MINICPM_URL if MINICPM else os.environ.get("AVATAR_LLM_URL", "http://127.0.0.1:8772")
 # relaxed = casual private chat, no scolding about language; safe = tighter assistant tone
 LLM_MODE = os.environ.get("AVATAR_LLM_MODE", "relaxed").strip().lower()
 LLM_TEMPERATURE = float(os.environ.get("AVATAR_LLM_TEMPERATURE", "0.85" if LLM_MODE == "relaxed" else "0.7"))
@@ -74,42 +69,10 @@ def _is_phantom(text: str, loud: bool = False, seconds: float = 0.0) -> bool:
 
 
 _lock = threading.Lock()  # one GPU job at a time
-_partial_lock = threading.Lock()  # one live-words check at a time (they do not wait for the voice)
-def partial_text(audio_base64: str) -> str:
-    """Quick live transcript of what is being said right now (shown while the person is still talking). Never queues behind
-    other GPU work: if the GPU is busy it just skips this round. Nothing is stored and nothing leaves the machine."""
-    import soundfile as sf
-
-    ears = _state.get("ears")
-    if ears is None or MINICPM:  # no live words with MiniCPM: it would hold up the reply it is making
-        return ""
-    raw = base64.b64decode(audio_base64.split(",", 1)[-1])
-    x, _sr = sf.read(io.BytesIO(raw), dtype="float32", always_2d=True)
-    x = x.mean(axis=1)
-    if len(x) < SR_IN * 0.5 or float(np.sqrt((x ** 2).mean())) < 0.004:
-        return ""
-    # Live words never wait for the voice: the voice takes 5 to 16 seconds a sentence, and waiting made them (and so what you see while you
-    # talk) disappear for the whole time it was thinking or speaking. The listening model is small; one live check at a time.
-    if not _partial_lock.acquire(blocking=False):
-        return ""
-    try:
-        t0 = time.time()
-        text = ears({"raw": x[-25 * SR_IN:], "sampling_rate": SR_IN}, chunk_length_s=28, generate_kwargs={"language": "en", "task": "transcribe"})["text"].strip()
-    finally:
-        _partial_lock.release()
-    _log(f"live words ({len(x) / SR_IN:.1f}s of speech, {time.time() - t0:.2f}s): {text!r}")
-    if _is_phantom(text, loud=float(np.sqrt((x ** 2).mean())) >= 0.03 and len(x) >= SR_IN * 1.0, seconds=len(x) / SR_IN):
-        return ""
-    return text
-
-
-# The voice: Qwen3-TTS 1.7B (voice cloning), loaded in this process
-QWEN_REPO = os.environ.get("AVATAR_QWEN_MODEL", "Qwen/Qwen3-TTS-12Hz-1.7B-Base")
-# With ml/voice installed, Qwen runs there in its faster form (ml/voice/server.py) and is not loaded here
+_partial_lock = threading.Lock()  # hearing does not wait behind the voice
 VOICE_URL = f"http://127.0.0.1:{os.environ.get('AVATAR_VOICE_PORT', '8774')}"
-FAST_VOICE = not MINICPM_VOICE and (Path(__file__).resolve().parent.parent / "ml" / "voice" / ".venv" / "Scripts" / "python.exe").exists()
 TOKENS_PER_SEC = 12  # the voice model's codec: a take is capped by its length so a runaway can never talk forever
-_state = {"ears": None, "tts": None, "voice_key": None, "loading": False}
+_state = {"ears": None, "voice_key": None, "loading": False}
 _sessions: dict[str, "Session"] = {}
 _owner = {"token": None}  # only the newest chat window may talk
 _log = lambda *a: print("[chat]", *a, flush=True)  # noqa: E731
@@ -146,54 +109,6 @@ def _load_any_audio(path: Path) -> tuple[np.ndarray, int]:
         return x, sr
 
 
-_prog = {"ears": {"state": "wait", "pct": 0}, "voice": {"state": "wait", "pct": 0}}  # state: wait | download | setup
-
-
-def _fetch(key: str, repo: str, patterns: list[str]) -> None:
-    """Make sure a model's files are on disk (state 'download' with a percentage while they are fetched)."""
-    from huggingface_hub import snapshot_download
-
-    try:
-        snapshot_download(repo, allow_patterns=patterns, local_files_only=True)
-        return  # already downloaded
-    except Exception:
-        pass
-    from tqdm.auto import tqdm
-
-    bars: dict[int, tuple[float, float]] = {}
-
-    class _Bar(tqdm):
-        def __init__(self, *a, **k):
-            k.pop("name", None)
-            super().__init__(*a, **k)
-
-        def update(self, n=1):
-            r = super().update(n)
-            if self.total and self.total > 1_000_000:  # a bytes bar (not the "N files" bar)
-                bars[id(self)] = (self.n, self.total)
-                done, total = (sum(v[i] for v in bars.values()) for i in (0, 1))
-                _prog[key]["pct"] = min(99, int(100 * done / max(total, 1)))
-            return r
-
-    _prog[key].update(state="download", pct=0)
-    snapshot_download(repo, allow_patterns=patterns, tqdm_class=_Bar)
-
-
-class _FastEars:
-    """Whisper on the CPU through CTranslate2 (8-bit): about 0.9 s per utterance on a fast CPU, against 1-2 s for the plain version.
-    Called like the transformers pipeline, so the rest of the app does not care which one it has."""
-
-    def __init__(self, model_dir: str):
-        from faster_whisper import WhisperModel
-
-        self.model = WhisperModel(model_dir, device="cpu", compute_type="int8", cpu_threads=min(8, os.cpu_count() or 4))
-
-    def __call__(self, inp, **kw):
-        lang = (kw.get("generate_kwargs") or {}).get("language")
-        segs, _info = self.model.transcribe(inp["raw"], language=lang, beam_size=1, vad_filter=False)
-        return {"text": " ".join(s.text.strip() for s in segs)}
-
-
 class _MiniCPMEars:
     """The MiniCPM engine writes down what it hears, so no separate speech model is loaded. Called like the others."""
 
@@ -208,65 +123,10 @@ class _MiniCPMEars:
             return json.loads(r.read())
 
 
-def _models():
-    """Download (first run only) and load Whisper + the voice model once."""
-    import torch
-    from app import hardware
-
-    if _state["ears"] is None and MINICPM:
-        _state["ears"] = _MiniCPMEars()
+def _models() -> None:
+    """The ears: MiniCPM, asked over its local service."""
     if _state["ears"] is None:
-        from transformers import pipeline
-
-        t0 = time.time()
-        ears_model = hardware.tier()["whisper"]
-        ears_dev = hardware.tier()["whisper_device"]  # the GPU when the memory allows, else the CPU
-        if ears_dev == "cpu":  # the faster CPU build
-            _fetch("ears", ears_model, ["*"])
-            _prog["ears"]["state"] = "setup"
-            from huggingface_hub import snapshot_download
-
-            _state["ears"] = _FastEars(snapshot_download(ears_model))
-        else:
-            _fetch("ears", ears_model, ["*.json", "*.txt", "model.safetensors"])
-            _prog["ears"]["state"] = "setup"
-            _state["ears"] = pipeline(
-                "automatic-speech-recognition", model=ears_model,
-                torch_dtype=torch.float16, device=ears_dev,
-            )
-        _log(f"whisper ready in {time.time() - t0:.1f}s")
-    if _state["tts"] is None and not MINICPM_VOICE and not FAST_VOICE:
-        import torch
-        from qwen_tts import Qwen3TTSModel
-
-        t0 = time.time()
-        _fetch("voice", QWEN_REPO, ["*.json", "*.txt", "*.safetensors"])
-        _prog["voice"]["state"] = "setup"
-        from app.weights import transformers_mapped
-
-        with transformers_mapped():  # weights go straight from the file to the card: the usual load briefly needs +3.7 GB of RAM
-            _state["tts"] = Qwen3TTSModel.from_pretrained(QWEN_REPO, device_map="cuda:0", dtype=torch.bfloat16)
-        _allow_voice_cancel(_state["tts"])
-        _warm_voice(_state["tts"])
-        _log(f"voice model ready in {time.time() - t0:.1f}s")
-    return _state["ears"], _state["tts"]
-
-
-def brain_name() -> str:
-    """The chat model's own name from its file ("gemma-3-12b-it-Q4_K_M.gguf" -> "Gemma 3 12B"), or the alias if there is no file."""
-    from app import hardware
-
-    if MINICPM:
-        return "MiniCPM-o 4.5"
-    models = ROOT / "brain" / "models"
-    mine = next(iter(sorted(models.glob("custom-*.gguf"))), None)  # the person's own choice wins (see start_all._brain_model)
-    f = mine if (mine is not None and not os.environ.get("AVATAR_VRAM_GB")) else models / hardware.tier()["brain_file"]
-    if not f.exists():
-        f = None if os.environ.get("AVATAR_VRAM_GB") else next(iter(sorted(models.glob("*.gguf"))), None)
-    if f is None:
-        return LLM_MODEL
-    parts = [p for p in f.stem.split("-") if p.lower() != "it" and not re.fullmatch(r"[qQ]\d.*|f16|f32|bf16", p)]
-    return " ".join(p.upper() if re.fullmatch(r"\d+(\.\d+)?[bB]", p) else p.capitalize() for p in parts) or LLM_MODEL
+        _state["ears"] = _MiniCPMEars()
 
 
 VIDEO_URL = os.environ.get("AVATAR_VIDEO_URL", "http://127.0.0.1:8771")
@@ -285,7 +145,7 @@ def _warm_brain() -> None:
     """Wait for the chat brain to answer, then send it one tiny request so its first real reply is fast."""
     deadline = time.time() + 4 * 3600  # the first run may be downloading the model
     while time.time() < deadline:
-        if _probe(LLM_URL + "/v1/models"):
+        if _probe(MINICPM_URL + "/health"):
             try:
                 for _ in _llm_stream("Reply with one word.", [{"role": "user", "content": "hi"}]):
                     break
@@ -311,19 +171,23 @@ def warmup() -> dict:
 
 
 def ready() -> dict:
-    """What is ready to talk: each of brain / speech / voice / video is 'ok' or 'wait'."""
+    """What is ready to talk: each of brain / speech / voice / video is 'ok' or 'wait' (or how the installer is getting on)."""
     try:
         from installer import STATUS as setup
     except Exception:
-        setup = {"brain": {"state": "ok", "pct": 100}, "video": {"state": "ok", "pct": 100}}
-    parts = {
-        "brain": "ok" if _warm["brain"] else (setup["brain"]["state"] if setup["brain"]["state"] in ("download", "setup", "failed") else "wait"),
-        "speech": ("ok" if _probe(MINICPM_URL + "/health") else "wait") if MINICPM else "ok" if _state["ears"] is not None else _prog["ears"]["state"],
-        "voice": ("ok" if _probe(MINICPM_URL + "/health") else "wait") if MINICPM_VOICE else ("ok" if _probe(VOICE_URL + "/health") else "wait") if FAST_VOICE else "ok" if _state["tts"] is not None else _prog["voice"]["state"],
-        "video": "ok" if _probe(VIDEO_URL + "/health") else (setup["video"]["state"] if setup["video"]["state"] in ("download", "setup", "failed") else "wait"),
-    }
-    pct = {"speech": _prog["ears"]["pct"], "voice": _prog["voice"]["pct"], "brain": setup["brain"]["pct"], "video": setup["video"]["pct"]}
-    return {**parts, "names": {"brain": brain_name(), "voice": "MiniCPM-o 4.5" if MINICPM_VOICE else "Qwen3-TTS", "speech": "MiniCPM-o 4.5" if MINICPM else __import__("app.hardware", fromlist=["tier"]).tier()["whisper_name"]}, "pct": pct, "all": all(v == "ok" for v in parts.values()), "started": _warm["started"]}
+        setup = {}
+
+    def state(url: str, key: str) -> str:
+        if _probe(url + "/health"):
+            return "ok"
+        now = setup.get(key, {}).get("state", "wait")
+        return now if now in ("download", "setup", "failed") else "wait"
+
+    parts = {"brain": "ok" if _warm["brain"] else state(MINICPM_URL, "brain") if not _probe(MINICPM_URL + "/health") else "wait",
+             "speech": state(MINICPM_URL, "brain"), "voice": state(VOICE_URL, "voice"), "video": state(VIDEO_URL, "video")}
+    pct = {k: setup.get("brain" if k == "speech" else k, {}).get("pct", 0) for k in parts}
+    return {**parts, "names": {"brain": "MiniCPM-o 4.5", "voice": "Qwen3-TTS", "speech": "MiniCPM-o 4.5"}, "pct": pct,
+            "all": all(v == "ok" for v in parts.values()), "started": _warm["started"]}
 
 
 def _active_rms_db(x: np.ndarray, sr: int) -> float:
@@ -362,8 +226,7 @@ def _ref_text(ref_wav: Path) -> str:
 def _use_voice(key: str, ref_wav: Path) -> None:
     """Learn this person's voice from their reference clip (once; kept until another person's voice is used)."""
     if _state["voice_key"] != key:
-        _state["voice_prompt"] = ((str(ref_wav), _ref_text(ref_wav)) if FAST_VOICE else
-                                  _state["tts"].create_voice_clone_prompt(ref_audio=str(ref_wav), ref_text=_ref_text(ref_wav)))
+        _state["voice_prompt"] = (str(ref_wav), _ref_text(ref_wav))
         _state["voice_key"] = key
         x, sr = _load_any_audio(ref_wav)
         mp = _median_pitch(np.asarray(x, dtype=np.float32), sr)
@@ -392,16 +255,16 @@ def _alternating(history: list[dict]) -> list[dict]:
 
 
 def _llm_stream(system: str, history: list[dict], temperature: float | None = None, max_tokens: int | None = None, image: str | None = None):
-    """Stream the reply from the bundled chat brain (llama.cpp server, OpenAI-style streaming)."""
+    """Stream the reply from MiniCPM (OpenAI-style streaming)."""
     msgs = [{"role": "system", "content": system}] + _alternating(history[-20:])
     if len(msgs) == 1:  # nothing from the person yet: the format needs at least one user message
         msgs.append({"role": "user", "content": "(the person has just opened the chat)"})
     req = urllib.request.Request(
-        LLM_URL + "/v1/chat/completions", method="POST",
+        MINICPM_URL + "/v1/chat/completions", method="POST",
         headers={"Content-Type": "application/json"},
         data=json.dumps({
             **({"image": image} if image else {}),  # MiniCPM only: what the camera shows right now
-            "model": LLM_MODEL,
+            "model": "minicpm",
             "messages": msgs,
             "stream": True,
             "temperature": LLM_TEMPERATURE if temperature is None else temperature,
@@ -415,7 +278,7 @@ def _llm_stream(system: str, history: list[dict], temperature: float | None = No
             raise RuntimeError("That was too much for the chat model to hold in mind at once. Try again; the oldest part of the chat will be left out.") from exc
         raise RuntimeError(f"The chat brain refused the request ({exc.code}).") from exc
     except urllib.error.URLError as exc:
-        raise RuntimeError("The chat brain is not running yet. It may still be starting; if it never does, run install.bat.") from exc
+        raise RuntimeError("MiniCPM is not running yet. It may still be starting; if it never does, run install.bat.") from exc
     with r:
         for raw in r:
             line = raw.decode("utf-8", "ignore").strip()
@@ -929,8 +792,7 @@ def start(canonical_name: str) -> dict:
 
             ref_wav = ref_wav.with_name("_ref_raw.wav")  # never over _ref.wav: that name is the cleaned clip, whose record says how long it is
             sf.write(str(ref_wav), x, sr)
-        if not MINICPM_VOICE:  # MiniCPM listens to the recording itself, each time it speaks
-            _use_voice(key, ref_wav)
+        _use_voice(key, ref_wav)
     brief: dict = {}
     try:
         from app.storage import get_working_profile
@@ -945,16 +807,15 @@ def start(canonical_name: str) -> dict:
     _sessions[canonical_name].voice_profile = _voice_profile(canonical_name)  # type: ignore[attr-defined]
     token = uuid.uuid4().hex
     _owner["token"] = token  # any older window is now superseded
-    _log(f"chat brain: {LLM_MODEL} mode={LLM_MODE}")
+    _log(f"chat mode={LLM_MODE}")
     return {
         "status": "ok",
         "display_name": display,
         "token": token,
-        "llm_model": LLM_MODEL,
-        "llm_name": brain_name(),
+        "llm_name": "MiniCPM-o 4.5",
         "llm_mode": LLM_MODE,
-        "voice_name": "MiniCPM-o 4.5" if MINICPM_VOICE else "Qwen3-TTS 1.7B",
-        "ears_name": "MiniCPM-o 4.5" if MINICPM else __import__("app.hardware", fromlist=["tier"]).tier()["whisper_name"],
+        "voice_name": "Qwen3-TTS 1.7B",
+        "ears_name": "MiniCPM-o 4.5",
     }
 
 
@@ -1007,115 +868,28 @@ def _median_pitch(x: np.ndarray, sr: int) -> float | None:
 VOICE_LIKENESS_MIN = 0.93
 
 
-def _likeness(x: np.ndarray, sr: int) -> float | None:
-    """How much this take sounds like the reference the voice was learned from (None if it cannot be measured, which never blocks a take)."""
-    if FAST_VOICE:
-        return _state.get("likeness")  # measured by the voice service along with the take
-    try:
-        import torch
-
-        if sr != 24000:
-            import librosa
-
-            x = librosa.resample(x.astype(np.float32), orig_sr=sr, target_sr=24000)
-        mine = _state["tts"].model.extract_speaker_embedding(audio=x.astype(np.float32), sr=24000).float().flatten()
-        ref = _state["voice_prompt"][0].ref_spk_embedding.float().flatten().to(mine.device)
-        return float(torch.nn.functional.cosine_similarity(mine, ref, dim=0))
-    except Exception as exc:
-        _log("voice likeness not measured:", exc)
-        return None
+def _likeness() -> float | None:
+    """How much the last take sounds like the reference clip (1.0 = identical), as the voice service measured it. None never blocks a take."""
+    return _state.get("likeness")
 
 
 def _take(spoken: str, max_seconds: float) -> tuple[np.ndarray, int]:
-    """One take of the voice. It stops at max_seconds, so a runaway cannot talk forever."""
-    limit = int(max(2.0, max_seconds) * TOKENS_PER_SEC)
-    if FAST_VOICE:
-        import urllib.request
+    """One take of the voice, made by the voice service. It stops at max_seconds, so a runaway cannot talk forever."""
+    import soundfile as sf
 
-        import soundfile as sf
-
-        ref, ref_text = _state["voice_prompt"]
-        body = json.dumps({"text": spoken, "ref": str(Path(ref).resolve()), "ref_text": ref_text, "max_new_tokens": limit}).encode()
-        req = urllib.request.Request(VOICE_URL + "/take", data=body, method="POST", headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=180) as r:
-            like, data = r.headers.get("X-Likeness"), r.read()
-        _state["likeness"] = float(like) if like else None
-        x, sr = sf.read(io.BytesIO(data), dtype="float32")
-        return x, int(sr)
-    wavs, sr = _state["tts"].generate_voice_clone(
-        text=spoken, language="English", voice_clone_prompt=_state["voice_prompt"], max_new_tokens=limit)
-    return np.asarray(wavs[0], dtype=np.float32), int(sr)
-
-
-def _warm_voice(tts) -> None:
-    """Make one throw-away sound while the app loads, so the first real sentence is not slowed by one-time start-up work in the voice
-    model. It uses a plain tone as the voice and is never heard or kept."""
-    try:
-        import tempfile
-
-        import soundfile as sf
-
-        sr = 24000
-        t = np.arange(sr * 2) / sr
-        tone = (0.1 * np.sin(2 * np.pi * 140 * t) * np.hanning(len(t))).astype(np.float32)
-        with tempfile.TemporaryDirectory() as d:
-            ref = Path(d) / "warm.wav"
-            sf.write(str(ref), tone, sr)
-            prompt = tts.create_voice_clone_prompt(ref_audio=str(ref), ref_text="Okay.")
-            tts.generate_voice_clone(text="Okay, I am ready.", language="English", voice_clone_prompt=prompt, max_new_tokens=60)
-    except Exception as exc:  # only a speed-up: never stop the app from starting
-        _log("voice warm-up skipped:", exc)
+    ref, ref_text = _state["voice_prompt"]
+    body = json.dumps({"text": spoken, "ref": str(Path(ref).resolve()), "ref_text": ref_text,
+                       "max_new_tokens": int(max(2.0, max_seconds) * TOKENS_PER_SEC)}).encode()
+    req = urllib.request.Request(VOICE_URL + "/take", data=body, method="POST", headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=180) as r:
+        like, data = r.headers.get("X-Likeness"), r.read()
+    _state["likeness"] = float(like) if like else None
+    x, sr = sf.read(io.BytesIO(data), dtype="float32")
+    return x, int(sr)
 
 
 class _Cancelled(Exception):
     """The reply this voice was being made for was cut off (you said something new, or closed the chat): stop, nobody is listening to it."""
-
-
-_voice_cancel: dict = {"ev": None}  # the hang-up flag of the reply whose voice is being made right now
-
-
-def _allow_voice_cancel(tts) -> None:
-    """Let the voice's generation loop stop early when the reply it is for has been cut off. The condition is False the rest of the
-    time, so a normal sentence is generated exactly as before."""
-    try:
-        import torch
-        from transformers import StoppingCriteria, StoppingCriteriaList
-
-        class _Abort(StoppingCriteria):
-            def __call__(self, input_ids, scores, **kwargs):
-                ev = _voice_cancel["ev"]
-                return torch.full((input_ids.shape[0],), bool(ev is not None and ev.is_set()), dtype=torch.bool, device=input_ids.device)
-
-        talker = tts.model.talker
-        orig = talker.generate
-
-        def generate(*a, **k):
-            sc = k.get("stopping_criteria") or StoppingCriteriaList()
-            sc.append(_Abort())
-            k["stopping_criteria"] = sc
-            return orig(*a, **k)
-
-        talker.generate = generate
-    except Exception as exc:  # the voice must work even if this cannot be set up
-        _log("voice cancel not available:", exc)
-
-
-def _minicpm_speak(sess: Session, spoken: str, cancel: "threading.Event | None") -> bytes:
-    """One sentence in the person's voice from the MiniCPM engine. None of the Qwen voice checks apply to it yet."""
-    import soundfile as sf
-
-    if cancel is not None and cancel.is_set():
-        raise _Cancelled()
-    req = urllib.request.Request(MINICPM_URL + "/speak", method="POST", headers={"Content-Type": "application/json"},
-                                 data=json.dumps({"text": spoken, "ref": str(sess.ref_wav)}).encode())  # type: ignore[attr-defined]
-    try:
-        with urllib.request.urlopen(req, timeout=300) as r:
-            x, sr = sf.read(io.BytesIO(r.read()), dtype="float32", always_2d=True)
-    except urllib.error.URLError as exc:
-        raise RuntimeError("MiniCPM could not speak. It may still be starting; see data/tmp_render/minicpm.out.log.") from exc
-    if cancel is not None and cancel.is_set():
-        raise _Cancelled()
-    return _wav_bytes(_level_to(x.mean(axis=1), sr), sr)
 
 
 def _speak(sess: Session, text: str, cancel: "threading.Event | None" = None) -> bytes:
@@ -1123,8 +897,6 @@ def _speak(sess: Session, text: str, cancel: "threading.Event | None" = None) ->
     spoken = _for_voice(sess, text)
     if prof.get("flow"):
         spoken = _flow(spoken)
-    if MINICPM_VOICE:
-        return _minicpm_speak(sess, spoken, cancel)
     tries = max(2, int(prof.get("max_tries", 0)))
     n_words = max(1, len(spoken.split()))
     lo_s, hi_s = n_words * 0.12, n_words * 0.9 + 2.0  # a take far outside this is a ramble or a cut-off
@@ -1133,11 +905,7 @@ def _speak(sess: Session, text: str, cancel: "threading.Event | None" = None) ->
             raise _Cancelled()  # it waited for its turn while you cut the reply off: do not make it
         _use_voice(sess.key, sess.ref_wav)  # type: ignore[attr-defined]
         window = prof.get("pitch_hz") or _state.get("auto_pitch")
-        _voice_cancel["ev"] = cancel
-        try:
-            return _speak_takes(spoken, tries, n_words, lo_s, hi_s, window, cancel)
-        finally:
-            _voice_cancel["ev"] = None
+        return _speak_takes(spoken, tries, n_words, lo_s, hi_s, window, cancel)
 
 
 def _speak_takes(spoken: str, tries: int, n_words: int, lo_s: float, hi_s: float, window, cancel) -> bytes:
@@ -1155,7 +923,7 @@ def _speak_takes(spoken: str, tries: int, n_words: int, lo_s: float, hi_s: float
                 _log(f"voice take rejected: pitch {mp:.0f} Hz outside {window[0]:.0f}-{window[1]:.0f} (try {attempt + 1})")
         elif not ok:
             _log(f"voice take rejected: {dur:.1f}s for {n_words} words (try {attempt + 1})")
-        sim = _likeness(x, sr) if dur > 0.3 else None
+        sim = _likeness() if dur > 0.3 else None
         if ok and sim is not None and sim < VOICE_LIKENESS_MIN:
             ok = False
             _log(f"voice take rejected: does not sound like the person (likeness {sim:.3f}, needs {VOICE_LIKENESS_MIN}) (try {attempt + 1})")
@@ -1376,7 +1144,7 @@ def turn_stream(canonical_name: str, text: str | None, token: str | None = None,
     if not got:
         _log("the previous reply did not finish in time; going on")
     try:
-        sess.image = image if MINICPM else None  # only MiniCPM can look
+        sess.image = image
         _look(sess, image)
         yield from _turn(sess, canonical_name, text, nudge, cancel, played)
     finally:
@@ -1473,9 +1241,6 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
                         sent, mood = _split_mood(sent, mood)
                         sent = _fix_names(sess, _clean(sent))
                         if not sent:
-                            continue
-                        if not MINICPM:  # a model that writes as it goes: no waiting to learn whether this is the last sentence
-                            send((sent, mood), False)
                             continue
                         if held:  # MiniCPM hands over the whole reply at once, so looking one sentence ahead costs nothing
                             send(held, True)

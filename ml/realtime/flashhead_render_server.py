@@ -44,7 +44,6 @@ from flash_head.utils.cpu_face_handler import CPUFaceHandler
 CKPT = str(FH / "models" / "SoulX-FlashHead-1_3B")
 W2V = str(FH / "models" / "wav2vec2-base-960h")
 SEED = 42
-LEAN = os.environ.get("AVATAR_LEAN") == "1"  # set by start_all on the small (16 GB) tier only
 TAIL_S = 0.6        # silence added after the speech, so the head settles before the clip ends
 EASE_FRAMES = 16    # the last 0.64 s blend onto the rest frame (a shorter blend reads as a snap from the talking pose to the waiting animation)
 EASE_IN_FRAMES = 14  # the first 0.56 s blend from the rest frame into the talking

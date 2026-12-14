@@ -1,71 +1,22 @@
 @echo off
+rem Installs everything AI Avatar Studio needs: Python 3.11 and three environments, the models (about 32 GB) and FFmpeg.
+rem Safe to run again: finished steps are skipped and an interrupted download carries on. Needs an NVIDIA card and the internet.
 setlocal
 title AI Avatar Studio - Installer
 cd /d "%~dp0"
 
-echo.
-echo  ============================================================
-echo   AI Avatar Studio - Installer
-echo  ============================================================
-echo.
-
-:: -- Python 3.11 (3.10 - 3.12 work) ----------------------------
-set "PYBASE="
-py -3.11 --version >nul 2>&1 && set "PYBASE=py -3.11"
-if not defined PYBASE (
-    python --version >nul 2>&1 && set "PYBASE=python"
-)
-if not defined PYBASE (
-    echo  [ERROR] Python not found. Install Python 3.11 from https://www.python.org/downloads/
-    echo          and tick "Add Python to PATH" during setup.
-    pause
-    exit /b 1
-)
-echo  [OK] Using: %PYBASE%
-
-:: -- App environment ------------------------------------------
-if not exist "ml\.venv\Scripts\python.exe" (
-    echo  [1/4] Creating the Python environment (ml\.venv)...
-    %PYBASE% -m venv ml\.venv
-    if errorlevel 1 ( echo  [ERROR] Could not create ml\.venv & pause & exit /b 1 )
-) else (
-    echo  [1/4] Python environment already exists.
-)
-set "PY=ml\.venv\Scripts\python.exe"
-"%PY%" -m pip install --upgrade pip --quiet
-
-:: -- PyTorch (CUDA build; works on RTX 20-series through 50-series) ----
-"%PY%" -c "import torch" >nul 2>&1
-if errorlevel 1 (
-    echo  [2/4] Installing PyTorch (about 3 GB, one time)...
-    "%PY%" -m pip install torch==2.11.0 torchaudio==2.11.0 torchvision==0.26.0 --index-url https://download.pytorch.org/whl/cu128
-    if errorlevel 1 ( echo  [ERROR] PyTorch install failed. Check your internet connection. & pause & exit /b 1 )
-) else (
-    echo  [2/4] PyTorch already installed.
+rem -- uv builds the environments (and fetches Python). If it is not on this PC, a copy is put in tools\uv.
+set "UVX=uv"
+where uv >nul 2>&1
+if errorlevel 1 set "UVX=%~dp0tools\uv\uv.exe"
+if not "%UVX%"=="uv" if not exist "%UVX%" (
+    echo Getting uv...
+    powershell -NoProfile -Command "$ErrorActionPreference='Stop'; New-Item -ItemType Directory -Force tools\uv | Out-Null; Invoke-WebRequest https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip -OutFile tools\uv\uv.zip; Expand-Archive -Force tools\uv\uv.zip tools\uv"
+    if errorlevel 1 ( echo [ERROR] Could not download uv. Check your internet connection. & pause & exit /b 1 )
 )
 
-:: -- Python packages ------------------------------------------
-echo  [3/4] Installing Python packages...
-"%PY%" -m pip install -r requirements.txt
-if errorlevel 1 ( echo  [ERROR] Package install failed. See above. & pause & exit /b 1 )
-"%PY%" -m pip install --no-deps qwen-tts==0.1.1
-if errorlevel 1 ( echo  [ERROR] Voice package install failed. See above. & pause & exit /b 1 )
-"%PY%" -m pip install --no-deps faster-whisper
-if errorlevel 1 ( echo  [ERROR] Speech package install failed. See above. & pause & exit /b 1 )
-
-:: -- Chat brain, video renderer, face detector ----------------
-:: (When started from a Start bat, the app downloads these itself, with progress on its start screen.)
-if defined AVATAR_BASE_ONLY goto :done
-echo  [4/4] Chat brain, video renderer and face detector (about 22 GB, one time)...
-"%PY%" installer.py
-if errorlevel 1 ( echo  [ERROR] Some downloads failed. Run install.bat again to resume. & pause & exit /b 1 )
-
-:done
-echo.
-echo  ============================================================
-echo   Installation complete!
-echo   Start with:  "Start AI Avatar Studio App.bat"  (own window)
-echo           or:  "Start AI Avatar Studio Web.bat"  (browser tab)
-echo  ============================================================
-echo.
+"%UVX%" run --no-project --python 3.11 installer.py
+set "RC=%errorlevel%"
+if not "%RC%"=="0" echo [ERROR] Not everything was installed. Run install.bat again to carry on.
 if not defined AVATAR_AUTO_INSTALL pause
+exit /b %RC%

@@ -15,23 +15,22 @@ Next big goal: a live, real-time avatar (a home-PC version of Nuance Labs' Emma)
 
 ## Current state (2026-12-13)
 
-This folder is the only working copy. Start it with `Start AI Avatar Studio App.bat` (MiniCPM-o 4.5 at 16-bit for hearing and replies, Qwen3-TTS voice, FlashHead-Lite face in
-4-bit); `Start AI Avatar Studio 8-bit.bat` and `... 4-bit.bat` compress MiniCPM as it loads. `Stop AI Avatar Studio.bat` stops everything.
-The local commits for the MiniCPM engine and the later changes are not pushed; the later changes are not committed.
+This folder is the only working copy. Engine: MiniCPM-o 4.5 (hearing, sight, replies), Qwen3-TTS through faster-qwen3-tts (ml/voice, port 8774),
+FlashHead-Lite face in 4-bit. The old Gemma/Whisper engine is removed; a 32 GB card is required.
 
-Waiting on the user: run the same kind of chat at 16-bit, then 4-bit, to see whether 4-bit causes repeated sentences and replies that ignore
-what was said. Read `data/_server.log` after each run (the next start overwrites it). A 16-bit session with the camera worked well before.
-
-People: app/people.py recognises faces (OpenCV, CPU) and keeps each named person's notes in data/people/<name>_<id>.json (not shown in the app yet). Tested with profile photos
-and MiniCPM, not yet with the live webcam. Notes about an unrecognised person are not saved.
+- Run: six "Start AI Avatar Studio App|Web 16|8|4-bit.bat" files call tools/start.bat; Stop AI Avatar Studio.bat.
+- Install: install.bat and the exe both use installer.py (uv, three venvs, models, FFmpeg). Each venv has a pinned requirements file.
+  mediapipe is added with --no-deps (0.10.9 is gone from PyPI; newer ones ask for numpy<2).
+- Commits are local only, not pushed.
 
 Open:
-- Avatar frames "jump around": sentences of a reply now continue from each other (only the last returns to rest). Waiting on the user to look. If jumps remain, ask whether it is as a reply starts or ends.
-- Repeated replies. MiniCPM's chat() defaults to num_beams=3, repetition_penalty=1.02; trying 1 and 1.1 only partly helped (not in the code now).
-- Replies are slow mainly because of writing and speaking, not the face (Lite makes a 3 s line in about 1.5 s).
+- 16-bit overflows graphics memory into system RAM during chat; the user is judging 8-bit reply quality.
+- A from-nothing install (model downloads included) has not been run; the three environments have been built from scratch.
+- Faces: sentences now continue from each other; the user has not reported on it in detail.
 
-Tried and rejected: Ditto face (mouth like a puppet), FlashHead Pro (6x slower than Lite), OpenBMB's official 4-bit model (slower on Windows),
-the newer FlashHead speed-ups (about 3% faster). SoulX-LiveAct is too slow for one 5090.
+Tried and rejected: Ditto face (mouth like a puppet), FlashHead Pro (6x slower than Lite), OpenBMB's 4-bit model (slower on Windows),
+Qwen3-TTS 0.6B (barely faster, drifts off-voice more). SoulX-LiveAct is too slow for one 5090.
 
-Voices: the clip picked on the Voice screen (voice/selected.txt) is used alone; with none picked, `voice/reference.wav` as it is, else every recording. The `_ref*` working copies are remade at each chat start.
-`_archive/` (excluded from git, contains personal recordings, never commit) holds spare recordings and unfinished code from deleted copies.
+Voices: the clip picked on the Voice screen (voice/selected.txt) is used alone; with none picked, voice/reference.wav as it is, else every recording.
+People: app/people.py recognises faces (OpenCV, CPU); data/people/<name>_<id>.json. Notes about an unrecognised person are not saved.
+`_archive/` (excluded from git, contains personal recordings, never commit) holds spare recordings and unfinished code.

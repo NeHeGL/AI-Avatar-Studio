@@ -9,30 +9,18 @@ set AVATAR_WINDOW=%~1
 set AVATAR_MINICPM_BITS=%~2
 set AVATAR_LLM_MODE=relaxed
 
-:: MiniCPM-o 4.5 hears, sees and replies; Qwen3-TTS speaks (set AVATAR_MINICPM_VOICE=minicpm to let MiniCPM speak instead)
-set AVATAR_ENGINE=minicpm
-set AVATAR_MINICPM_VOICE=
 :: the face model compressed to 4-bit: about 2 GB less graphics memory
 set AVATAR_FACE_BITS=4
 
-:: -- Python environment missing? Set it up first. (The chat brain, video renderer and models are then downloaded by the app itself, with progress on its start screen.)
+:: -- Not installed yet? Set up the three Python environments. (Missing models are then downloaded by the app, with progress on its start screen.)
 set "NEED="
-if not exist "ml\.venv\Scripts\python.exe" set NEED=1
-if not defined NEED "ml\.venv\Scripts\python.exe" -c "import importlib.util as u,sys;sys.exit(0 if all(u.find_spec(m) for m in ('fastapi','torch','qwen_tts','transformers')) else 1)" >nul 2>&1
-if not defined NEED if errorlevel 1 set NEED=1
+for %%E in (ml ml\minicpm ml\voice) do if not exist "%%E\.venv\Scripts\python.exe" set NEED=1
 if defined NEED (
-    echo  [INFO] AI Avatar Studio is not fully installed yet. Running the installer...
+    echo  [INFO] AI Avatar Studio is not installed yet. Running the installer...
     echo.
     set AVATAR_AUTO_INSTALL=1
-    set AVATAR_BASE_ONLY=1
     call "%~dp0..\install.bat"
     set AVATAR_AUTO_INSTALL=
-    set AVATAR_BASE_ONLY=
-    if errorlevel 1 (
-        echo  [ERROR] Installation failed. Fix the errors above and try again.
-        pause
-        exit /b 1
-    )
 )
 
 echo Closing any old AI Avatar Studio servers first...

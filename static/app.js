@@ -443,7 +443,7 @@ async function renderAvatar(result, afterUpdate = false) {
   const mode = result?.avatar_mode || (profile?.avatar_ready ? "live" : "placeholder");
   root.innerHTML = `<section class="card avatar-stage" id="avatar-stage"></section>`;
   const stage = document.getElementById("avatar-stage");
-  const { mountAvatarPlayer } = await import("/static/avatar-player.js?v=165");
+  const { mountAvatarPlayer } = await import("/static/avatar-player.js?v=166");
   avatarTeardown = mountAvatarPlayer(stage, profile || {}, {
     onBackProfile: () => {
       avatarTeardown?.();
@@ -492,8 +492,8 @@ import {
 
 /** Startup screen: the chat brain, ears, speech engine and video animation load once, here, so everything is ready when a person is picked. */
 const STARTUP_ROWS = [
-  ["brain", "Brain", "Chat", "Gemma 3 12B"],
-  ["speech", "Ears", "Speech to Text", "Whisper large-v3 turbo"],
+  ["brain", "Brain", "Chat", "MiniCPM-o 4.5"],
+  ["speech", "Ears", "Speech to Text", "MiniCPM-o 4.5"],
   ["voice", "Voice", "Speech Engine", "Qwen3-TTS"],
   ["video", "Video", "Animation Engine", "SoulX FlashHead"],
 ];
@@ -548,19 +548,18 @@ async function waitForStartup() {
   }
 }
 
-/** Bottom left: how much graphics memory was found and which mode the models were chosen for. */
+/** Bottom left: how much graphics memory is in use. */
 async function showHardware() {
   const el = document.getElementById("hw-mode");
   if (!el) return;
   try {
     const h = await (await fetch("/api/hardware", { cache: "no-store" })).json();
     const used = h.used_gb ? `${h.used_gb.toFixed(1)}` : "?";
-    el.textContent = `VRAM: ${used} / ${h.total_gb.toFixed(1)} GB · ${h.mode}${h.simulated ? " (simulated)" : ""}`;
+    el.textContent = `VRAM: ${used} / ${h.total_gb.toFixed(1)} GB`;
     el.style.whiteSpace = "nowrap";
     const over = h.used_gb && h.used_gb > h.total_gb;
     el.style.color = over ? "#ff6b6b" : "";
     if (over) el.textContent += " · OVER";
-    el.title = `Chat brain: ${h.brain}. Ears: ${h.ears}.`;
   } catch {
     /* not available: leave it empty */
   }

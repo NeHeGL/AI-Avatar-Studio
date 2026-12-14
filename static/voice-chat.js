@@ -325,34 +325,6 @@ export function createVoiceChat(o) {
     });
   }
 
-  // Live words: while you talk, the speech so far is transcribed locally about once a second and shown as you go.
-  let loudMs = 0; // how much of this recording was clearly above the room noise
-  let liveWords = 0; // how many real words the live transcript has found in this recording (sound that is words is never thrown away as noise)
-  let partialBusy = false;
-  let lastPartialAt = 0;
-  let partialGen = 0;
-  function livePartial() {
-    const now = performance.now();
-    if (partialBusy || now - lastPartialAt < 800 || speechMs < 500) return;
-    lastPartialAt = now;
-    partialBusy = true;
-    const gen = partialGen;
-    const wav = encodeWav16k(chunks.slice(), ctx.sampleRate);
-    blobToBase64(wav)
-      .then((b64) => fetch("/api/chat/partial", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ audio_base64: b64 }) }))
-      .then((r) => r.json())
-      .then((j) => {
-        if (gen !== partialGen || !speaking || !j.text) return;
-        liveWords = Math.max(liveWords, String(j.text).trim().split(/\s+/).length);
-        if (j.text !== liveText) { liveText = j.text; lastWordsAt = performance.now(); }
-        o.onPartial?.(j.text);
-      })
-      .catch(() => {})
-      .finally(() => {
-        partialBusy = false;
-      });
-  }
-
   // While it thinks or talks the mic records nothing; typing is blocked only while it talks.
   let lastState = "";
   function reportState() {
@@ -370,10 +342,11 @@ export function createVoiceChat(o) {
     else if (st === "unseen" && now >= noticeUntil) o.onStatus("📷 Your turn — look at the camera so I know you're talking to me");
   }
 
+  let liveWords = 0; // real words found in this recording so far (none until it has been heard)
+
   /** Stop the recording in progress and throw it away. */
   function drop() {
     speaking = false;
-    partialGen++;
     o.onPartial?.("");
     chunks = [];
     preroll = [];
@@ -456,7 +429,6 @@ export function createVoiceChat(o) {
     }
     // Show what it hears only when the sound is clearly louder than the room (your voice close to the microphone), so background
     // talking does not flash in the message box.
-    if (loudMs > speechMs * 0.4) livePartial();
     quietMs = rms < threshold * 0.8 ? quietMs + ms : 0;
     longestQuietMs = Math.max(longestQuietMs, quietMs);
     if (!eyes && speechMs > 6000 && longestQuietMs < 400 && liveWords < 3) {

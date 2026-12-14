@@ -11,69 +11,79 @@ I made this because I wanted to bring people back from the dead, even just for a
 ## What it does
 
 - **Learns the person.** A Facts page holds everything you know about them (birthday, family, interests, how their name is pronounced, how they spoke). The avatar uses it in conversation and works out how the person comes across from what you wrote.
-- **Keeps learning.** While you talk, the avatar notes lasting things you tell it (a birthday, a name, something you like) in an **AI Learned** list (`facts/learned.txt`) and says "Noted: ..." when it does. You can read, fix or delete anything in it. What you wrote under Facts is always the truth: it outranks what the avatar learned, and a fact that contradicts Facts is never saved. It also notes what you tell it about itself ("you're a singer" becomes a fact about the avatar), and then gets curious: it works out a follow-up question ("what kind of songs do I sing?") and asks it the next time the room goes quiet. Facts and AI Learned can be as long as you like: the chat model only reads about 4,000 tokens at a time, so before each reply both are searched on the processor (milliseconds, no graphics memory) and only the parts that matter for what you just said go in. Short ones go in whole.
-- **Faces.** Add a photo with your webcam or by upload. The program finds the face, levels it, centres and zooms it, crops it to the exact framing the video engine uses, and tells you plainly if the photo is blurry, too dark, turned away or has closed eyes. With the webcam it takes the shot itself when you look straight ahead with your eyes open and in focus, and keeps the best. Keep up to **5 photos** per person and swap between them with one click.
-- **Voices.** Read a short passage aloud or upload an audio clip, the same way you add a photo, and cancel or skip it during setup (up to **5 recordings** per person). The program picks the clearest speech from all of them and builds one clean reference clip to copy the voice from. It attempts to recreate their voice; how close it gets depends on the recording. A voice you like can be locked so it never changes.
+- **Keeps learning.** While you talk, the avatar notes lasting things it hears. Things about itself go in that avatar's **AI Learned** list (`facts/learned.txt`), which you can read, fix or delete. What you wrote under Facts always outranks it. Correct or spell out something it got wrong and the note is replaced.
+- **Knows who it is talking to.** With a webcam, an unfamiliar face is asked for its name. From then on every avatar greets that person by name and remembers what they have said about themselves. Each person is one file in `data/people/`; delete it and they are forgotten.
+- **Sees and hears.** MiniCPM-o listens to your recording itself, and can look through the camera while you talk.
+- **Faces.** Add a photo with your webcam or by upload. The program finds the face, levels, centres and crops it for the video engine, and tells you plainly if the photo is blurry, too dark, turned away or has closed eyes. Keep up to **5 photos** per person and swap between them with one click.
+- **Voices.** Read a short passage aloud or upload a clip (up to **5 recordings** per person). Click a recording to build the voice from that one alone; its play button just plays it. How close the voice gets depends on the recording.
 - **Talks back.** You speak (or type), it listens, thinks, and answers with synthesized speech and a lip-synced video of the face.
-- **Private.** The chat model, the voice model, the speech recognition and the video model all run locally. Profiles live in `data/profiles/<name>/` and are never part of the repository.
+- **Private.** Every model runs on your own PC. Profiles live in `data/profiles/<name>/` and are never part of the repository.
 
 ## Keeping it interactive
 
-A conversation feels dead if every reply has a pause in front of it. A lot of the work here is hiding or removing delays, though it is not always possible:
+A conversation feels dead if every reply has a pause in front of it, so a lot of the work here is hiding or removing delays:
 
 - Every model is loaded at start-up (with a progress screen), so the first reply is not slow.
-- Replies are spoken sentence by sentence while the model is still writing, with a short first sentence so the voice starts early.
-- Speech recognition runs live while you talk, so your words appear as you speak. The status line always says what is happening: **Thinking** (it is working on a reply), **Speaking** (its voice is playing) and **Listening** (your turn). The microphone is closed while it speaks, so it never hears itself. With a webcam you can talk while it is still thinking: it drops what it has not said and answers everything you said. With a webcam, it only takes in speech while someone facing the screen is moving their mouth, so a television or a voice in another room is ignored, and several people in front of the camera can take turns. The camera picture is examined in the page and never stored or sent. Without a webcam, any voice clearly above the room noise counts. Its opening introduction always comes first, and the microphone opens when it is done. Sound from the moment just before the microphone opens is kept, so your first words are not lost.
-- While it thinks, the face is never frozen: a bank of calm "waiting" animations plays, and every clip starts and ends on the same still frame, so clips join without a visible jump. The talking clips ease out of and back onto that frame, so the face does not snap between a waiting animation and speech.
-- Models are chosen to fit your graphics card, so nothing swaps out of memory mid-conversation.
+- Replies are spoken and animated sentence by sentence. Qwen3-TTS runs through [faster-qwen3-tts](https://github.com/andimarafioti/faster-qwen3-tts), which makes speech faster than it plays.
+- Each sentence's video carries on from the last frames of the one before; only the last returns to the resting face.
+- While it waits or thinks, the face keeps moving: a set of calm idle animations plays, each starting and ending on the same resting face.
+- The status line always says what is happening: **Thinking**, **Speaking** or **Listening**. The microphone is closed while it speaks, so it never hears itself. With a webcam it only takes in speech while someone facing the screen is moving their mouth.
 
 ## Hardware
 
-| Graphics memory | Chat model | Speech recognition |
+An NVIDIA card with **32 GB** of graphics memory (developed on an RTX 5090), Windows 10/11, about **50 GB** of free disk space. Smaller cards are not supported.
+
+MiniCPM, the voice and the face share the card. Choose how MiniCPM is loaded by which launcher you start:
+
+| Launcher | MiniCPM | Graphics memory |
 |---|---|---|
-| **32 GB** (preferred) | Gemma 3 12B | Whisper large-v3 turbo on the GPU |
-| 20 to 28 GB | Gemma 3 12B | Whisper small on the GPU |
-| **16 GB** (tight) | Gemma 3 4B (smaller) | Whisper distil-small on the CPU |
+| **16-bit** | as downloaded | the most: little is left over, and if the card overflows into system RAM it slows to a crawl |
+| **8-bit** (recommended) | compressed as it loads | about 6 GB less; answered about as well as 16-bit in our tests |
+| **4-bit** | compressed further | the least |
 
-On a 16 GB card it fits, with about 1 GB to spare. Tested by reserving the rest of a larger card, so that Windows and the app had exactly 16 GB: it loaded, transcribed speech and answered four turns in a row with no memory errors, using about 11.5 GB when idle and 12.5 GB while it answers, plus Windows' own share, for a peak of about 15 GB. The first sound took 7 to 10 seconds. Close other programs that use the graphics card (browsers playing video, games). It has not been run on a real 16 GB card, whose speed will differ.
-
-Windows 10/11, an NVIDIA card (RTX 20-series or newer), and about 30 GB of free disk space (Python 3.11 only if you run from the source code). The first start downloads about 22 GB of models, once.
+The face model is always loaded in 4-bit. Close other programs that use the graphics card.
 
 ## Install and run
 
-1. Download the `.zip` from the latest [Release](../../releases) and extract it into the folder, or onto the drive, where you want the app and its downloads to live (about 30 GB).
-2. Run **AI-Avatar-Studio.exe**. The first run unpacks the app into an `AI Avatar Studio` folder beside it, installs Python and the packages itself (you do not need to install Python), and starts the app. The chat model, video engine and voice (about 22 GB) download with progress on the app's start screen. After that it starts straight away.
+You need an NVIDIA driver and an internet connection. Python does not need to be installed. The first install downloads several GB of packages and about 32 GB of models, once.
 
-Windows may warn about an unknown publisher, because the program is not signed: choose **More info**, then **Run anyway**.
+### From the release
 
-### Running from the source code
+1. Download the `.zip` from the latest [Release](../../releases) and extract it where you want the app and its downloads to live.
+2. Run **AI-Avatar-Studio.exe**. It unpacks the app into an `AI Avatar Studio` folder beside it, sets up Python and the packages, and starts. The models download with progress on the start screen.
 
-The source is this repository (**Code**, then **Download ZIP**, or `git clone`).
+It starts at 16-bit in its own window. Add `--8bit` or `--4bit`, and `--web` for a browser tab. Windows may warn about an unknown publisher, because the program is not signed: choose **More info**, then **Run anyway**.
 
-Install Python 3.11 (tick "Add Python to PATH"), then double-click **Start AI Avatar Studio App.bat** (own window) or **Start AI Avatar Studio Web.bat** (browser tab). If anything is missing, the first launch runs **install.bat** for you. **Stop AI Avatar Studio.bat** closes everything. The server runs hidden, with no console window; its log is `data/_server.log`. **build.bat** builds `dist/AI-Avatar-Studio.exe` (it needs [uv](https://docs.astral.sh/uv/)). The GitHub **Release** workflow runs the same `build.bat`, then publishes `AI-Avatar-Studio-vX.Y.Z-windows-x64.zip` holding the program, `README.md`, `LICENSE` and `app_image.jpg`.
+### From the source code
 
-### Use your own chat model
+Download this repository (**Code**, then **Download ZIP**, or `git clone`), then:
 
-Put a chat-tuned `.gguf` file in `brain/models/` and name it `custom-<anything>.gguf`. It is used instead of the built-in choice. Delete it to go back.
+1. Double-click **install.bat**.
+2. Start it with one of **Start AI Avatar Studio App 16-bit / 8-bit / 4-bit.bat** (own window) or **Start AI Avatar Studio Web 16-bit / 8-bit / 4-bit.bat** (browser tab).
+
+**Stop AI Avatar Studio.bat** closes everything. The server runs hidden; its log is `data/_server.log`, and each model's log is in `data/tmp_render/`. **build.bat** builds `dist/AI-Avatar-Studio.exe` (it needs [uv](https://docs.astral.sh/uv/)).
 
 ## How it is built
 
 | Part | What it uses |
 |---|---|
 | Server and pages | Python, FastAPI, plain HTML/CSS/JavaScript (no framework) |
-| Chat | llama.cpp's server running a Gemma model |
-| Voice | Qwen3-TTS 1.7B voice cloning |
-| Hearing | Whisper (GPU) or faster-whisper (CPU) |
+| Hearing, sight and replies | MiniCPM-o 4.5 |
+| Voice | Qwen3-TTS 1.7B voice cloning, run by faster-qwen3-tts |
 | Face video | SoulX-FlashHead-Lite, a lip-sync video model |
-| Photo checks | MediaPipe face landmarks and OpenCV, in the browser and on the server |
+| Photo checks and face recognition | MediaPipe and OpenCV |
+
+The models' libraries clash, so there are three Python environments:
 
 | Folder | What |
 |---|---|
-| `app/` | The Python server: pages, profiles, photo and voice checks, chat |
-| `static/` | The web pages |
-| `brain/` | The chat model and its server (downloaded by the installer) |
-| `ml/` | Voice and video code and the Python environment |
-| `data/profiles/<name>/` | One folder per person: `photo/`, `voice/`, `facts/` (and `cache/`, made by the app and safe to delete) (git-ignored) |
+| `app/`, `static/` | The server and the web pages (`ml/.venv`, shared with the face video) |
+| `ml/minicpm/` | MiniCPM service, its environment and model |
+| `ml/voice/` | Voice service and its environment |
+| `ml/realtime/` | Face video service, FFmpeg |
+| `tools/start.bat` | What the six launchers run |
+| `data/profiles/<name>/` | One folder per avatar: `photo/`, `voice/`, `facts/`, and `cache/` (made by the app, safe to delete) |
+| `data/people/` | Who the camera knows |
 
 ## Limits
 

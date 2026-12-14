@@ -1,65 +1,42 @@
+# Python environments, models and tools: all fetched by installer.py
 ml/.venv/
+ml/minicpm/.venv/
+ml/voice/.venv/
+ml/minicpm/model/
+ml/realtime/flashhead/
 ml/realtime/ffmpeg/
+ml/realtime/models/
+tools/uv/
 __pycache__/
 *.pyc
-graphify-out/cache/
 
-ml/realtime/models/
-ml/ComfyUI/
-ml/out/*.log
-ml/realtime/flashhead/
-
-# code graph, runtime data and build output (not source)
+# code graph cache, build output, logs
 graphify-out/
 dist/
 build/
 *.log
-*.wav
-*.mp4
 *.zip
-ml/memory/
-ml/out/
-ml/overrides.txt
+*.tmp
+*.bak
 
-# chat brain downloads (setup_brain.py fetches these)
-brain/bin/
-brain/models/
-
-# people: the profile folders may exist, but nobody's data is ever committed
+# people: nobody's data is ever committed (only the empty profiles folder is kept)
 data/*
 !data/profiles/
 data/profiles/*
 !data/profiles/.gitkeep
-*.gguf
-*.bak
-*.tmp
 
-# personal data, recordings and private settings: never committed
-.claude/
-labs/
-backups_*/
-ml/out/
-ml/memory/
-data/tmp_render/
+# personal recordings and private settings: never committed
+_archive/
+*.wav
 *.mp3
+*.mp4
 *.webm
 *.ogg
 *.m4a
 *.flac
-*.bundle
+.claude/
 .env
 .env.*
 *.pem
 *.key
-
-# MiniCPM engine downloads and voice tests (the clips are real people's voices)
-ml/minicpm/model/
-ml/minicpm/model-4bit*/
-ml/minicpm/.venv*/
-ml/minicpm/.venv/
-ml/voice/.venv/
-comni/
-voice-test/
-
-# Ditto face-model trial (its own code, environment and weights)
-ml/ditto/
+*.bundle

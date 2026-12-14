@@ -4,8 +4,8 @@ with README.md and app_image.jpg.
   python build_standalone.py [version]        (or double-click build.bat)
 
 The .exe is launcher.py packed with PyInstaller. Inside it: the app's own files (payload.zip) and the `uv` tool, which sets up Python 3.11 and the
-packages on first run. It holds none of your people, chats, voice samples or logs, and none of the large downloads (the Python packages, about
-3 GB of PyTorch, and the chat model, video engine and voice, about 22 GB): those are fetched when it is first run.
+packages on first run. It holds none of your people, chats, voice samples or logs, and none of the large downloads (the Python packages and
+PyTorch, and the models, about 32 GB): those are fetched when it is first run.
 The GitHub "Release" workflow runs this through build.bat. Needs `uv` (https://docs.astral.sh/uv/) on the PATH.
 """
 from __future__ import annotations
@@ -24,8 +24,8 @@ BUILD = ROOT / "build"
 NAME = "AI-Avatar-Studio"
 
 FILES = [
-    "installer.py", "run.py", "start_all.py", "requirements.txt", "README.md", "LICENSE",
-    "brain/setup_brain.py",
+    "installer.py", "start_all.py", "requirements.txt", "README.md", "LICENSE",
+    "ml/minicpm/server.py", "ml/minicpm/requirements.txt", "ml/voice/server.py", "ml/voice/requirements.txt",
     "ml/realtime/flashhead_render_server.py", "ml/realtime/setup_flashhead.py",
 ]
 DIRS = ["app", "static", "ml/realtime/flashhead_stubs"]
