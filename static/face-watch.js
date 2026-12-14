@@ -16,6 +16,7 @@ const dist = (a, b, w, h) => Math.hypot((a.x - b.x) * w, (a.y - b.y) * h);
 export function createTalkTracker() {
   let faces = []; // {x, y, seen, open: [[time, openness]]}
   let talked = []; // times at which someone facing the screen was talking
+  let looks = []; // times of every look
   let count = 0;
   return {
     add(t, landmarks, w = 640, h = 480) {
@@ -42,6 +43,8 @@ export function createTalkTracker() {
         if (turn > 0.22 && turn < 0.78 && values.length > 2 && Math.max(...values) - Math.min(...values) > MOVE_MIN) talking = true;
       }
       faces = next;
+      looks.push(t);
+      while (t - looks[0] > KEEP_MS) looks.shift();
       if (talking) talked.push(t);
       while (talked.length && t - talked[0] > KEEP_MS) talked.shift();
       return talking;
@@ -54,6 +57,11 @@ export function createTalkTracker() {
     lastTalkAt: () => (talked.length ? talked[talked.length - 1] : -Infinity),
     /** How long somebody was seen talking since `from` (ms). */
     talkedMs: (from) => talked.filter((t) => t >= from).length * TICK_MS,
+    /** The share of the looks between `from` and `to` in which somebody was talking (0..1). */
+    talkShare: (from, to) => {
+      const within = (t) => t >= from && t <= to;
+      return talked.filter(within).length / (looks.filter(within).length || 1);
+    },
   };
 }
 

@@ -3,7 +3,9 @@
  * -> your unanswered line -> reply (/api/chat/turn) -> streamed sentences of reply audio, played one after another.
  * It listens only on your turn, and (with a webcam) only to someone facing the screen whose mouth is moving.
  */
-import { createFaceWatch } from "/static/face-watch.js?v=2";
+import { createFaceWatch } from "/static/face-watch.js?v=3";
+
+const MOUTH_SHARE = 0.3; // of the camera's looks while a sound lasts, how many must show your mouth moving
 
 function encodeWav16k(chunks, inRate) {
   let total = 0;
@@ -129,6 +131,7 @@ export function createVoiceChat(o) {
   let turnCtl = null; // aborting it tells the server to stop making the rest of the reply
   let skipped = false; // you said something newer: what it has not started saying of this reply is never played
   let playedInTurn = 0; // sentences of this reply that have been played
+  let droppedUnheard = false; // the last reply was dropped before any of it was said: the next one is not
 
   /** More of what you said or typed: added to your unanswered line, then answered (see the top of this function). */
   function addWords(text) {
@@ -137,7 +140,12 @@ export function createVoiceChat(o) {
     openLine = openLine ? `${openLine} ${text}` : text;
     o.onLine("you", openLine, lineShown);
     lineShown = true;
-    if (busy && !turnGreeting) skipRest(); // what it has not said yet is out of date (a sentence being said finishes)
+    // What it has not said yet is out of date (a sentence being said finishes). But never twice in a row without it saying anything:
+    // sound that keeps coming would otherwise leave it silent for good.
+    if (busy && !turnGreeting && !skipped && (playedInTurn > 0 || !droppedUnheard)) {
+      droppedUnheard = playedInTurn === 0;
+      skipRest();
+    }
     answerLine();
   }
 
@@ -215,6 +223,7 @@ export function createVoiceChat(o) {
                 voiceOut = true;
                 lastState = "";
                 playedInTurn++;
+                droppedUnheard = false;
                 // it is answering your line: what you say next starts a new one. Words you added while it was thinking were not part of
                 // what it is answering: they get their own line after this sentence, and are answered next.
                 let added = "";
@@ -453,7 +462,10 @@ export function createVoiceChat(o) {
       let got = chunks;
       // Only when the sound never went quiet is the end trimmed; a recording that ended in quiet is sent whole.
       if (mouthDone && quietMs < endQuiet) got = got.slice(0, got.length - Math.floor((mouthStill - 1500) / ms));
-      const seen = !eyes || eyes.talkedMs(startedAt - 1000) >= 200;
+      // Your mouth has to move through a good part of the sound, not just once: a twitch while an iPad or television plays is not you.
+      // When the camera ended it (mouth still, sound going on), only the part up to then is judged, and never less than 2 s.
+      const heardUntil = mouthDone && quietMs < endQuiet ? Math.max(eyes.lastTalkAt(), startedAt + 2000) : performance.now() - quietMs;
+      const seen = !eyes || (eyes.talkedMs(startedAt - 1000) >= 200 && eyes.talkShare(startedAt - 300, heardUntil) >= MOUTH_SHARE);
       drop();
       if (speechMs - quietMs < (eyes ? 200 : 350) || !seen) { // with the camera agreeing, a very short word counts
         o.onStatus(seen ? "Listening… just talk." : "📷 I heard that, but didn't see you say it");
