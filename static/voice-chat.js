@@ -340,12 +340,12 @@ export function createVoiceChat(o) {
     // "Speaking" only while its clip is really playing (the page writes that line itself, with the model's name, when the voice starts).
     // thinking: it is making the reply or waiting for the next part. listening: it has nothing to say. In both you can talk.
     const eyes = watch?.working() ? watch : null;
-    const st = voiceOut ? "speak" : ((busy || introPending) && !allSaid()) || hearingNow ? (speaking ? "hearing" : eyes && !muted && !turnGreeting && !introPending && !hearingNow ? "open" : "think") : muted ? "muted" : eyes && !speaking && !eyes.faces() ? "unseen" : "listen";
+    const st = voiceOut ? "speak" : ((busy || introPending) && !allSaid()) || hearingNow ? (speaking ? "hearing" : !muted && !turnGreeting && !introPending && !hearingNow ? "open" : "think") : muted ? "muted" : eyes && !speaking && !eyes.faces() ? "unseen" : "listen";
     if (st === lastState) return;
     lastState = st;
     o.onState?.({ listening: st === "listen" || st === "open" || st === "hearing", canType: st !== "speak" });
-    if (st === "think") o.onStatus("Thinking… (you can type)");
-    else if (st === "open") o.onStatus("Thinking… (you can talk or type)");
+    if (st === "think") o.onStatus(muted ? "Thinking… (you can type)" : "Thinking…");
+    else if (st === "open") o.onStatus("Thinking… (you can talk)");
     else if (st === "muted") o.onStatus("Mic off. You can still type.");
     else if (st === "listen" && now >= noticeUntil) o.onStatus("🎤 Your turn — I'm listening");
     else if (st === "unseen" && now >= noticeUntil) o.onStatus("📷 Your turn — look at the camera so I know you're talking to me");
@@ -386,7 +386,7 @@ export function createVoiceChat(o) {
     const ownVoice = voiceOut || now < voiceOutUntil;
     const threshold = Math.max(0.01, floor * 3.2);
     const eyes = watch?.working() ? watch : null;
-    const making = busy && !allSaid() && (turnGreeting || !eyes); // making a reply that you cannot cut into
+    const making = busy && !allSaid() && turnGreeting; // making the hello, which you cannot cut into
     const notMyTurn = making || (introPending && !allSaid()) || hearingNow > 0;
     const ignoring = muted || ownVoice || notMyTurn || now < resumeAt; // the microphone is not being listened to right now
     watch?.setActive(!muted && !ownVoice && !notMyTurn);
