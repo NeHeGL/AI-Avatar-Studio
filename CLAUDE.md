@@ -25,7 +25,7 @@ FlashHead-Lite face in 4-bit. The old Gemma/Whisper engine is removed; a 32 GB c
 
 Open:
 - 16-bit overflows graphics memory into system RAM during chat; the user is judging 8-bit reply quality.
-- A from-nothing install (model downloads included) has not been run; the three environments have been built from scratch.
+- A from-nothing install passed (about 20 min) on this PC; the exe has not run a full install of its own.
 - Faces: sentences now continue from each other; the user has not reported on it in detail.
 
 Tried and rejected: Ditto face (mouth like a puppet), FlashHead Pro (6x slower than Lite), OpenBMB's 4-bit model (slower on Windows),
