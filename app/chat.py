@@ -39,14 +39,14 @@ LLM_NUM_PREDICT = int(os.environ.get("AVATAR_LLM_NUM_PREDICT", "280"))
 LLM_CTX = int(os.environ.get("AVATAR_LLM_CTX", "4096"))  # the chat model's window, in tokens (start_all.py starts it with the same number)
 SR_IN = 16000
 
-# Things Whisper "hears" in silence/noise.
+# Things speech models "hear" in silence or noise.
 PHANTOMS = {
     "you", "thank you", "thanks", "thank you.", "thanks for watching", "thank you for watching", "bye", "bye.",
     "okay", "ok", "oh", "uh", "um", "hmm", "mm", "mmm", "mhm", "the", "so", "yeah", "i'm sorry", "bye-bye", ".", "...",
 }
 
 def _is_phantom(text: str, loud: bool = False, seconds: float = 0.0) -> bool:
-    """Whisper invents text from silence/noise: a stock phrase, or the same short sentence repeated over and over.
+    """Speech models invent text from silence or noise: a stock phrase, or the same short sentence repeated over and over.
     loud=True means the recording has the level of real speech: then a repeated phrase is a PERSON repeating it ("hello world" ten times),
     not an invention, so only the stock phrases and nonsense are rejected."""
     norm = lambda t: t.lower().strip(" .!?,")  # noqa: E731
@@ -210,7 +210,7 @@ def _level_to(x: np.ndarray, sr: int, target_db: float = -18.0, peak: float = 0.
 
 
 def _ref_text(ref_wav: Path) -> str:
-    """What the reference clip says (Qwen needs the words that are spoken in it). Heard once with Whisper, then kept next to the clip."""
+    """What the reference clip says (Qwen needs the words that are spoken in it). Heard once by MiniCPM, then kept next to the clip."""
     txt = ref_wav.with_suffix(".txt")
     if txt.exists() and txt.stat().st_mtime >= ref_wav.stat().st_mtime:
         return txt.read_text(encoding="utf-8").strip()
@@ -237,7 +237,7 @@ def _use_voice(key: str, ref_wav: Path) -> None:
 
 
 def _alternating(history: list[dict]) -> list[dict]:
-    """Gemma's chat format only accepts user, assistant, user, assistant... in that order. Join messages from the same speaker that
+    """Chat formats expect user, assistant, user, assistant... in that order. Join messages from the same speaker that
     arrive back to back (a reply that was cut off or failed leaves two in a row) and drop anything before the first user message."""
     out: list[dict] = []
     for m in history:
@@ -1100,7 +1100,7 @@ def _nudge_prompt(n: int, canonical_name: str = "", display: str = "", curious: 
 
 
 def _not_words(sess, text: str, x: np.ndarray) -> str:
-    """Why what Whisper heard is not something the person said ("noise" or "echo"), or "" when it is."""
+    """Why what was heard is not something the person said ("noise" or "echo"), or "" when it is."""
     if _is_phantom(text, loud=float(np.sqrt((x ** 2).mean())) >= 0.03 and len(x) >= SR_IN * 1.0, seconds=len(x) / SR_IN):
         return "noise"
     if _is_echo(sess, text):
