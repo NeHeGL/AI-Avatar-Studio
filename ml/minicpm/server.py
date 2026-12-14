@@ -163,7 +163,7 @@ def _hear(audio: str) -> str:
         finally:
             _wanted.clear()
     said = (said if isinstance(said, str) else "".join(said)).replace("<unk>", "").strip()  # silence and noise come back as <unk>
-    _log(f"heard {len(x) / 16000:.1f}s of audio in {time.time() - t:.1f}s")
+    _log(f"heard {(len(x) - 8000) / 16000:.1f}s of audio in {time.time() - t:.1f}s")
     if "does not contain any speech" in said.lower():  # its own notes about noise, not something the person said
         return ""
     return re.sub(r"\bno speech( was)? detected\b[.!]?", "", said, flags=re.I).strip()
