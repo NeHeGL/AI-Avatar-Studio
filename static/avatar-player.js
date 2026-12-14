@@ -1,4 +1,4 @@
-import { createVoiceChat } from "/static/voice-chat.js?v=65";
+import { createVoiceChat } from "/static/voice-chat.js?v=66";
 import { loadAvatarFace } from "/static/avatar-face.js?v=46";
 
 /**
@@ -36,6 +36,10 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
       <input id="chat-input" type="text" placeholder="…or type a message" />
       <button type="submit" class="btn-ghost">Send</button>
     </form>
+    <div class="chat-devices">
+      <label>Microphone <select id="chat-mic" disabled></select></label>
+      <label>Camera <select id="chat-cam" disabled></select></label>
+    </div>
     <audio id="avatar-audio" preload="auto"></audio>
     <div class="avatar-actions btn-row" style="justify-content: center; flex-wrap: wrap; gap: 0.5rem;">
       <button type="button" class="btn-primary" id="chat-mute" disabled>Mute mic</button>
@@ -219,7 +223,8 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
         onLine: (who, text, replace) => addLine(who, text, replace),
         onSpeak: (text, secs) => addLine("avatar", text, false, secs),
       });
-      await chat.start();
+      await chat.start(saved("mic"), saved("camera"));
+      await listDevices();
       statusEl.classList.remove("attention"); // the microphone was allowed
       muteBtn.disabled = false;
       avatarFace = await avatarFaceReady;
@@ -235,6 +240,39 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
           : `Chat problem: ${e.message || e}`;
     }
   }
+
+  // which microphone and camera to use, remembered on this PC
+  const micSel = stageEl.querySelector("#chat-mic");
+  const camSel = stageEl.querySelector("#chat-cam");
+  function saved(kind) {
+    return localStorage.getItem(`avatar.${kind}`) || "";
+  }
+  async function listDevices() {
+    const all = await navigator.mediaDevices.enumerateDevices();
+    const fill = (sel, kind, first, chosen) => {
+      const found = all.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications");
+      sel.replaceChildren(...first.map(([value, text]) => new Option(text, value)), ...found.map((d, i) => new Option(d.label || `${sel === micSel ? "Microphone" : "Camera"} ${i + 1}`, d.deviceId)));
+      sel.value = chosen;
+      if (sel.selectedIndex < 0) sel.selectedIndex = 0;
+      sel.disabled = false;
+    };
+    fill(micSel, "audioinput", [["", "System default"]], saved("mic"));
+    fill(camSel, "videoinput", [["", "Default camera"], ["off", "No camera (microphone only)"]], saved("camera"));
+  }
+  const pick = (sel, kind, open) =>
+    sel.addEventListener("change", async () => {
+      localStorage.setItem(`avatar.${kind}`, sel.value);
+      sel.disabled = true;
+      try {
+        await chat?.[open](sel.value);
+      } catch (e) {
+        statusEl.textContent = `Could not use that device: ${e.message || e}`;
+      }
+      sel.disabled = false;
+    });
+  pick(micSel, "mic", "openMic");
+  pick(camSel, "camera", "openCamera");
+  navigator.mediaDevices?.addEventListener?.("devicechange", () => !destroyed && chat && void listDevices());
 
   stageEl.querySelector("#back-profile")?.addEventListener("click", () => hooks.onBackProfile?.());
   muteBtn?.addEventListener("click", () => {

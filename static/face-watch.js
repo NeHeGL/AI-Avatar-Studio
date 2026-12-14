@@ -66,8 +66,9 @@ export function createTalkTracker() {
 }
 
 /** Opens the webcam and watches it. Throws when there is no camera or face tracking cannot start. */
-export async function createFaceWatch() {
-  const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+export async function createFaceWatch(deviceId) {
+  const which = deviceId ? { deviceId: { exact: deviceId } } : { facingMode: "user" };
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { ...which, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
   try {
     const video = document.createElement("video");
     video.muted = true;

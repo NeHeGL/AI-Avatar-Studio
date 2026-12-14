@@ -3,7 +3,7 @@
  * -> your unanswered line -> reply (/api/chat/turn) -> streamed sentences of reply audio, played one after another.
  * It listens only on your turn, and (with a webcam) only to someone facing the screen whose mouth is moving.
  */
-import { createFaceWatch } from "/static/face-watch.js?v=3";
+import { createFaceWatch } from "/static/face-watch.js?v=4";
 
 const MOUTH_SHARE = 0.3; // of the camera's looks while a sound lasts, how many must show your mouth moving
 
@@ -477,31 +477,65 @@ export function createVoiceChat(o) {
     }
   }
 
+  let micSource = null;
+
+  /** Listen with this microphone ("" or one that has gone: the system's own choice). Switching keeps the conversation going. */
+  async function openMic(deviceId) {
+    const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    let next;
+    try {
+      next = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? { ...audio, deviceId: { exact: deviceId } } : audio });
+    } catch (e) {
+      if (!deviceId || e?.name === "NotAllowedError") throw e;
+      next = await navigator.mediaDevices.getUserMedia({ audio });
+    }
+    if (stopped) return next.getTracks().forEach((t) => t.stop());
+    micSource?.disconnect();
+    stream?.getTracks().forEach((t) => t.stop());
+    stream = next;
+    micSource = ctx.createMediaStreamSource(stream);
+    micSource.connect(node);
+  }
+
+  /** Watch with this camera; "off" for none (then any nearby voice counts, and the model is told it cannot see). */
+  async function openCamera(deviceId) {
+    watch?.stop();
+    watch = null;
+    drop();
+    lastState = "";
+    if (deviceId === "off") return;
+    try {
+      let w;
+      try {
+        w = await createFaceWatch(deviceId);
+      } catch (e) {
+        if (!deviceId) throw e;
+        w = await createFaceWatch(); // the chosen one has gone
+      }
+      if (stopped) w.stop();
+      else watch = w;
+    } catch (e) {
+      console.warn("no camera watching, any nearby voice counts:", e);
+    }
+  }
+
   const api = {
-    async start(deviceId) {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) },
-      });
+    async start(micId, cameraId) {
       const AC = window.AudioContext || window.webkitAudioContext;
       ctx = new AC();
       await ctx.resume();
-      const src = ctx.createMediaStreamSource(stream);
       node = ctx.createScriptProcessor(2048, 1, 1);
       node.onaudioprocess = onAudio;
       const sink = ctx.createGain();
       sink.gain.value = 0;
-      src.connect(node);
       node.connect(sink);
       sink.connect(ctx.destination);
-      try {
-        const w = await createFaceWatch();
-        if (stopped) w.stop();
-        else watch = w;
-      } catch (e) {
-        console.warn("no camera watching, any nearby voice counts:", e);
-      }
+      await openMic(micId);
+      await openCamera(cameraId);
       nudgeTimer = setInterval(maybeNudge, 1000);
     },
+    openMic,
+    openCamera,
     /** Open the conversation: the model writes a proper hello for this person and this moment. */
     greet: async () => {
       try {
