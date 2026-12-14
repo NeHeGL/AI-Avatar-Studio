@@ -95,6 +95,11 @@ _REQUEST = re.compile(r"\?|^\W*(?:(?:ok(?:ay)?|so|well|hey|and|now)\W+)*(?:pleas
                       r"tell|sing|say|give|show|describe|explain|read|count|pretend|let'?s|i (?:want|need|would like|'d like) you to)\b", re.IGNORECASE)
 
 
+# asking about what it sees. With the camera off it is reminded at that very question: earlier talk in the chat may have described things
+_SIGHT_ASK = re.compile(r"\b(?:(?:can|do) you see|what (?:can|do) you see|can you tell what|look at (?:me|this)|what am i (?:wearing|holding|doing)|how do i look)\b", re.IGNORECASE)
+_BLIND = "(Your camera is off: you cannot see anything right now. Say so, and do not describe anything. Do not mention this note.)"
+
+
 def _is_request(said: str) -> bool:
     return bool(_REQUEST.search(said))
 
@@ -123,7 +128,10 @@ def _compose_prompt(sess: "Session", canonical_name: str, query: str, history: l
     said = history[-1]["content"] if history and history[-1]["role"] == "user" else "("
     # the notes that open a chat or break a silence (in brackets) already say what to do. A question to the avatar is left to be answered
     if not said.startswith("("):
-        note, sess.may_ask = ("", False) if _is_request(said) else reply_move(bool(getattr(sess, "image", None)))
+        image = getattr(sess, "image", None)
+        note, sess.may_ask = ("", False) if _is_request(said) else reply_move(bool(image))
+        if not image and _SIGHT_ASK.search(said):
+            note = _BLIND
         if who and "ask" in who.split("WHO IS WITH YOU", 1)[-1]:
             sess.may_ask = True  # it has been told to ask who this is
         elif note:
