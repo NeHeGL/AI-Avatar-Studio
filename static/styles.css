@@ -1415,7 +1415,7 @@ body .subtitle:empty { display: none; }
 .dev-off .dev-ico::before,.dev-off .dev-ico::after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
 .dev-off .dev-ico::before{width:1.5em;height:1.5em;box-sizing:border-box;border:2px solid #ff4d4f;border-radius:50%}
 .dev-off .dev-ico::after{width:1.5em;height:2px;background:#ff4d4f;transform:translate(-50%,-50%) rotate(45deg)}
-/* the three share the width under the message box; the space under Send stays empty */
-.avatar-stage .stage-right .btn-row.chat-buttons{padding-left:0;padding-right:9.5rem}
-.chat-buttons .dev-btns{display:contents}
-.chat-buttons .dev-btns .dev-btn,.chat-buttons #back-profile{flex:1 1 0;min-width:0;max-width:9rem}
+/* the switches keep the size of Send; Back takes the rest, to Send's right edge */
+.avatar-stage .stage-right .btn-row.chat-buttons{padding-left:0;padding-right:0}
+.chat-buttons .dev-btns{flex:0 0 auto;flex-wrap:nowrap}
+.chat-buttons #back-profile{flex:1 1 0;min-width:0}
