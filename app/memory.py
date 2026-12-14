@@ -87,6 +87,15 @@ def _asked_again(history: list[dict]) -> list[dict]:
     return out + history[-1:]
 
 
+# a question, or being asked to do something: it gets a straight answer, with no note pulling the reply somewhere else
+_REQUEST = re.compile(r"\?|^\W*(?:(?:ok(?:ay)?|so|well|hey|and|now)\W+)*(?:please|can|could|would|will|what|why|how|who|when|where|which|do|does|did|are|is|have|"
+                      r"tell|sing|say|give|show|describe|explain|read|count|pretend|let'?s|i (?:want|need|would like|'d like) you to)\b", re.IGNORECASE)
+
+
+def _is_request(said: str) -> bool:
+    return bool(_REQUEST.search(said))
+
+
 def _compose_prompt(sess: "Session", canonical_name: str, query: str, history: list[dict]) -> tuple[str, list[dict]]:
     """The system prompt and the conversation for THIS reply, fitted into the chat model's window. Facts and AI Learned of any length are searched
     for what matters to `query` (on the processor, no graphics memory); short ones go in whole. The conversation gets what is left, oldest first to go."""
@@ -111,10 +120,10 @@ def _compose_prompt(sess: "Session", canonical_name: str, query: str, history: l
     said = history[-1]["content"] if history and history[-1]["role"] == "user" else "("
     # the notes that open a chat or break a silence (in brackets) already say what to do. A question to the avatar is left to be answered
     if not said.startswith("("):
-        note, sess.may_ask = reply_move(bool(getattr(sess, "image", None)))
+        note, sess.may_ask = ("", False) if _is_request(said) else reply_move(bool(getattr(sess, "image", None)))
         if who and "ask" in who.split("WHO IS WITH YOU", 1)[-1]:
             sess.may_ask = True  # it has been told to ask who this is
-        else:
+        elif note:
             history = history[:-1] + [{"role": "user", "content": f"{said}\n{note}"}]
     return system, history# ---- what it learns on its own: read what the person said for lasting facts, a few seconds after the reply, never while a reply is being made
 LEARN_DELAY_S = 4.0
