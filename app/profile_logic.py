@@ -44,6 +44,22 @@ _IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp"}
 _AUDIO_EXT = {".wav", ".webm", ".ogg", ".mp3", ".m4a", ".flac"}
 
 
+def _keep_local(items: list, folder: Path) -> list:
+    """A profile copied from another install still names that install's files. Point each at the file of the same name here, or drop it
+    when there is none: what is in this profile's folders is what counts."""
+    from app.storage import DATA_ROOT
+
+    root, kept = DATA_ROOT.resolve(), []
+    for item in items:
+        if item.path and root not in Path(item.path).resolve().parents:
+            here = folder / Path(item.path).name
+            if not here.is_file():
+                continue
+            item.path = str(here)
+        kept.append(item)
+    return kept
+
+
 def sync_with_disk(profile: UserProfile) -> UserProfile:
     """Make the profile's lists of photos and recordings match the files that are really in the person's folders, so every screen
     shows the same counts: a photo or clip that was deleted from disk is dropped, and one that was put in the folder by hand (or
@@ -54,6 +70,7 @@ def sync_with_disk(profile: UserProfile) -> UserProfile:
     name = profile.canonical_name
     try:
         sd = photo_dir(name)
+        profile.scan_assets = _keep_local(profile.scan_assets, sd)
         have = {Path(a.path).name: a for a in profile.scan_assets if Path(a.path).exists()}
         if sd.is_dir():
             for f in sorted(sd.iterdir()):
@@ -63,6 +80,7 @@ def sync_with_disk(profile: UserProfile) -> UserProfile:
         profile.scan_assets = list(have.values()) + [a for a in body if Path(a.path).name not in have]
 
         vd = voice_dir(name)
+        profile.voice_phases = _keep_local(profile.voice_phases, vd)
         known = {Path(v.path).name: v for v in profile.voice_phases if v.path and Path(v.path).exists()}
         if vd.is_dir():
             for f in sorted(vd.iterdir()):
@@ -110,7 +128,7 @@ def section_status(profile: UserProfile) -> dict:
         },
         ProfileSection.VOICE.value: {
             "complete": profile.section_complete(ProfileSection.VOICE),
-            "count": len(profile.voice_phases),
+            "count": sum(1 for v in profile.voice_phases if v.path),  # recordings with a file, as the voice page shows them
         },
         ProfileSection.FACTS.value: {
             "complete": profile.section_complete(ProfileSection.FACTS),

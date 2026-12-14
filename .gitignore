@@ -54,7 +54,7 @@ data/tmp_render/
 
 # MiniCPM engine downloads and voice tests (the clips are real people's voices)
 ml/minicpm/model/
-ml/minicpm/model-4bit/
+ml/minicpm/model-4bit*/
 ml/minicpm/.venv*/
 ml/minicpm/.venv/
 comni/

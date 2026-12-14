@@ -6,6 +6,7 @@ fact that contradicts Facts is never saved).
 """
 from __future__ import annotations
 
+import difflib
 import json
 import re
 import threading
@@ -13,7 +14,7 @@ from pathlib import Path
 
 MAX_LINES = 2000  # the whole file is searched before each reply and only the matching lines go into the prompt (see recall.py), so it can grow large
 MAX_LINE_CHARS = 200
-MAX_NEW_PER_TURN = 3
+MAX_NEW_PER_TURN = 6
 
 _lock = threading.Lock()
 _news: dict[str, list[str]] = {}  # facts noted since the page last asked, so it can say "Noted: ..."
@@ -60,10 +61,11 @@ def _norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
 
 
-def add(name: str, facts: list[str]) -> list[str]:
-    """Add new facts (skipping ones already there). Returns the ones that were really added."""
+def add(name: str, facts: list[str], remove: list[str] | tuple = ()) -> list[str]:
+    """Add new facts (skipping ones already there) and take out the lines in `remove`, which they replace. Returns the ones really added."""
     with _lock:
-        have = read(name)
+        had = read(name)
+        have = [l for l in had if l not in remove]
         seen = {_norm(l) for l in have}
         added: list[str] = []
         for f in facts:
@@ -71,12 +73,18 @@ def add(name: str, facts: list[str]) -> list[str]:
             if f and _norm(f) not in seen:
                 seen.add(_norm(f))
                 added.append(f)
-        if added:
+        if added or len(have) != len(had):
             p = path(name)
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text("\n".join((have + added)[-MAX_LINES:]) + "\n", encoding="utf-8")
-            _news.setdefault(_key(name), []).extend(added)
+    note_news(name, added)
     return added
+
+
+def note_news(name: str, added: list[str]) -> None:
+    if added:
+        with _lock:
+            _news.setdefault(_key(name), []).extend(added)
 
 
 def take_news(name: str) -> list[str]:
@@ -85,37 +93,93 @@ def take_news(name: str) -> list[str]:
 
 
 _SYSTEM = (
-    "You keep notes for an avatar. You read a short piece of conversation between the avatar and the person talking to it, and decide whether "
-    "the PERSON told it any lasting facts worth remembering. Reply with ONLY a JSON list of strings, and [] when there is nothing to note."
+    "You keep notes for an avatar. You read a short piece of conversation between the avatar and the person talking to it and keep only what a "
+    "good friend would still remember weeks later. You answer with JSON only."
 )
+# signs that the person is putting something right. Deliberately narrow: a plain "no" or "not" is in much ordinary talk
+_CORRECTION = re.compile(r"^\s*no\b|\b(wrong|actually|forget|spelled|spelt|i meant|correction|that's not|not anymore|no longer|moved|quit)\b|"
+                         r"\b[a-z](?:[ \-.]+[a-z]\b){2,}", re.I)
+_FILLER = set("the a an and or of to in on at is are was were has have had be been does did do not can with his her their he she they "
+              "likes like loves love named name called person talking since little".split())
 
 
-def extract(ask, display: str, facts: str, learned: list[str], dialogue: list[tuple[str, str]]) -> list[str]:
-    """Ask the chat model for the facts in this conversation. `ask(system, user)` returns the model's text; `dialogue` is [(avatar said, person
-    said), ...]. Returns up to MAX_NEW_PER_TURN short sentences, each starting with who it is about."""
+_SPELLED = re.compile(r"\b[A-Za-z](?:[ \-.]+[A-Za-z]\b){2,}")
+
+
+def _join_spelled(text: str) -> str:
+    """"B U S T E R" or "N-A-L-A" becomes "Buster (spelled out)", so the model copies the spelling exactly."""
+    return _SPELLED.sub(lambda m: re.sub(r"[^A-Za-z]", "", m.group(0)).capitalize() + " (spelled out)", text)
+
+
+def extract(ask, display: str, facts: str, learned: list[str], dialogue: list[tuple[str, str]], who: str = "") -> tuple[str, list[str], list[str]]:
+    """Ask the chat model what to keep from this conversation. `ask(system, user)` returns the model's text; `dialogue` is [(avatar said,
+    person said), ...]; `who` is the person's name when they are recognised. Returns (their name if they just said it, new notes, old notes
+    that the new ones replace)."""
+    said = " ".join(p for _a, p in dialogue)
+    dialogue = [(a, _join_spelled(p)) for a, p in dialogue]
     convo = "\n".join(f'The avatar said: "{a}"\nThe person said: "{p}"' if a else f'The person said: "{p}"' for a, p in dialogue)
+    noted = learned[-40:]
+    subject = who or "The person I'm talking to"
     prompt = (
-        f"The avatar plays {display}.\n\n"
+        f"The avatar plays {display}. " + (f"The person talking is {who}.\n\n" if who else "It does not know who is talking.\n\n") +
         f"WHAT THE AVATAR KNOWS (this is the truth, it outranks anything else):\n{facts.strip()[:2500] or '(nothing written)'}\n\n"
-        f"WHAT IT HAS ALREADY NOTED:\n{chr(10).join('- ' + l for l in learned[-40:]) or '(nothing yet)'}\n\n"
+        f"NOTES SO FAR, numbered:\n{chr(10).join(f'{i}. {l}' for i, l in enumerate(noted, 1)) or '(nothing yet)'}\n\n"
         f"THE CONVERSATION:\n{convo}\n\n"
-        "RULES:\n"
-        f"- When the person talks TO the avatar about itself (\"You're a singer.\", \"You won a rap battle when you were young.\", \"You have a dog\"), "
-        f"that IS a fact about {display}: note it as \"{display} is a singer.\" / \"{display} won a rap battle when young.\" Do not skip it because it says "
-        "\"you\", and do not wait for the avatar to agree: how the avatar reacted (surprise, doubt, \"oh cool\") is not evidence either way.\n"
-        "- Note only facts the PERSON stated. The avatar's own words are only there so you can understand a short answer such as \"yes\" or \"June fifth\".\n"
-        "- Lasting facts only: a name, a birthday, family, friends, pets, a job, where they live, history, things they like or dislike, habits, "
-        "beliefs. Not moods, plans for today, small talk or questions.\n"
-        f"- Write each fact as one short plain sentence that starts with who it is about: the person's own name (\"Jeff likes pop tarts.\"), or "
-        f"\"{display}\" when they are telling you about the life of {display}. Use the person's name whenever it appears anywhere above, in the notes "
-        f"or the conversation, even if they did not say it in this latest message. Only if their name is not known anywhere, write \"The person I'm talking to\".\n"
-        "- Leave out anything already known or already noted.\n"
-        "- Leave out anything that CONTRADICTS what the avatar knows: what it knows is right and the person may be mistaken or joking.\n"
-        f"- At most {MAX_NEW_PER_TURN} facts. If the person only chatted or asked something, answer [].\n"
-        "Answer with the JSON list only."
+        'Answer with exactly this JSON: {"name": "", "add": [], "remove": []}\n'
+        '- "name": the person\'s own name, ONLY if they said who they are in this conversation ("I\'m Sam", "my name is Sam", or answering '
+        '"who are you?"). Otherwise "".\n'
+        f'- "add": at most {MAX_NEW_PER_TURN} short sentences with lasting facts the PERSON stated: family, friends, pets, job, where they live, '
+        f'birthday, history, real likes and dislikes. Start each with who it is about: "{subject}" for the person, "{display}" when they tell '
+        "you about the life of the avatar. One fact per sentence, so two pets are two sentences. NEVER note: what they are doing or holding right now, moods, plans for today, requests to the "
+        "avatar, jokes, games, small talk, questions, news or facts about other famous people, or anything already known or noted. "
+        "Most messages hold nothing worth keeping: then [].\n"
+        '- "remove": numbers of the notes that are now wrong because the person corrected or updated them (a name heard wrong and then spelled '
+        'out, a changed job). Put the corrected note in "add". A word marked (spelled out) is exactly right: copy its letters, and remove every note that has the earlier, misheard version of it.\n'
+        "- Never add anything that CONTRADICTS what the avatar knows."
     )
-    raw = ask(_SYSTEM, prompt)
-    return parse(raw)
+    name, add, remove = parse_notes(ask(_SYSTEM, prompt))
+    # a name must come from their own words (spoken or spelled out), never from the notes
+    if name and name.split()[0].lower() not in said.lower() and name.split()[0].lower() not in re.sub(r"(?<=\b\w)[ \-.]+(?=\w\b)", "", said.lower()):
+        name = ""
+    # the model is free with "remove" and will throw away notes that have nothing to do with what was said, so a note goes only when the
+    # person was putting something right AND a new note is about the same thing
+    gone = [noted[i - 1] for i in remove if 0 < i <= len(noted)]
+    if not _CORRECTION.search(said):
+        gone = []
+    elif not re.search(r"\bforget\b", said, re.I):
+        about = [_topic(x, who, display) for x in add]
+        gone = [l for l in gone if any(_topic(l, who, display) & t for t in about)]
+    gone += [l for l in _misheard(said, add, noted) if l not in gone]
+    add = [a for a in add if not re.search(r"\b(is named|name is) " + re.escape(name or who or "\0") + r"\b", a, re.I)]
+    return name, add, gone
+
+
+def _topic(line: str, *names: str) -> set[str]:
+    """The words that say what a note is about."""
+    skip = _FILLER | {w for n in names for w in n.lower().split()}
+    return {w.rstrip("s") for w in re.findall(r"[a-z]{3,}", line.lower()) if w not in skip}
+
+
+def _misheard(said: str, add: list[str], noted: list[str]) -> list[str]:
+    """Notes holding a near miss of a word the person spelled out ("Busker" when they spell BUSTER). Only when a new note has the word
+    spelled properly, so nothing is lost without a replacement."""
+    spelled = {re.sub(r"[^a-z]", "", m.group(0).lower()) for m in _SPELLED.finditer(said)}
+    spelled = {w for w in spelled if any(re.search(rf"\b{w}\b", a, re.I) for a in add)}
+    return [l for l in noted if any(x != w and difflib.SequenceMatcher(None, x, w).ratio() >= 0.75
+                                    for x in re.findall(r"[a-z]{3,}", l.lower()) for w in spelled)]
+
+
+def parse_notes(raw: str) -> tuple[str, list[str], list[int]]:
+    m = re.search(r"\{.*\}", raw, re.S)
+    try:
+        d = json.loads(m.group(0)) if m else {}
+    except ValueError:
+        d = {}
+    name = d.get("name")
+    name = " ".join(name.split()) if isinstance(name, str) and len(name.split()) <= 4 else ""
+    add = parse(json.dumps(d.get("add") or []))
+    remove = [int(n) for n in d.get("remove") or [] if str(n).isdigit()]
+    return name, add, remove[:6]
 
 
 def parse(raw: str) -> list[str]:

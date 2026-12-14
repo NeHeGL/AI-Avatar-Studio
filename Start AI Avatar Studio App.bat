@@ -7,6 +7,11 @@ cd /d "%~dp0"
 set AVATAR_WINDOW=app
 set AVATAR_LLM_MODE=relaxed
 
+:: MiniCPM-o 4.5 hears, sees, replies and speaks. It is compressed as it loads when BITS is 8 or 4 (16 = the model as downloaded).
+set AVATAR_ENGINE=minicpm
+set AVATAR_MINICPM_VOICE=minicpm
+if not defined AVATAR_MINICPM_BITS set AVATAR_MINICPM_BITS=16
+
 :: -- Python environment missing? Set it up first. (The chat brain, video renderer and models are then downloaded by the app itself, with progress on its start screen.)
 set "NEED="
 if not exist "ml\.venv\Scripts\python.exe" set NEED=1

@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import capture, chat, learned, walkthrough
+from app import capture, chat, learned, walkthrough, window
 from app.storage import list_saved_names
 from app.storage import DATA_ROOT, migrate_legacy_layout, purge_unsaved_user_files
 
@@ -36,6 +36,7 @@ def _open_app_window(url: str) -> bool:
     for exe in cands:
         if exe and os.path.exists(exe):
             subprocess.Popen([exe, f"--app={url}", "--window-size=1120,760"])  # tall and narrow: the page is a single column
+            window.keep_fixed()
             return True
     return False
 

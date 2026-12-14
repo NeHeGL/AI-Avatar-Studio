@@ -1,7 +1,7 @@
 /**
  * Is anyone in front of the webcam talking to the avatar? The microphone cannot tell a person at the screen from a voice in the next room
  * or a television; the camera can: a face turned to the screen whose mouth is moving. The watching runs in the page. With MiniCPM, one still per reply also goes
- * to the model on this PC (see `snapshot`); nothing is stored.
+ * to the model on this PC (see `snapshot`); no picture is stored (a named person's face signature is, see app/people.py).
  */
 
 const MP = "/static/vendor/mediapipe";
