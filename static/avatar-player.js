@@ -39,8 +39,8 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
     <audio id="avatar-audio" preload="auto"></audio>
     <div class="avatar-actions btn-row chat-buttons">
       <div class="dev-picks">
-        <label class="dev-pick" title="Camera"><span class="dev-ico">📷</span><select id="chat-cam" aria-label="Camera" disabled></select></label>
-        <label class="dev-pick" title="Microphone"><span class="dev-ico">🎤</span><select id="chat-mic" aria-label="Microphone" disabled></select></label>
+        <label class="dev-pick" title="Camera"><span class="dev-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="M15 10.5 22 7v10l-7-3.5"/></svg></span><select id="chat-cam" aria-label="Camera" disabled></select></label>
+        <label class="dev-pick" title="Microphone"><span class="dev-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></span><select id="chat-mic" aria-label="Microphone" disabled></select></label>
       </div>
       <button type="button" class="btn-ghost" id="back-profile" title="Back to profile settings">Back</button>
     </div>

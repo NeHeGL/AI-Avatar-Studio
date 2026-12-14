@@ -1412,7 +1412,7 @@ body .subtitle:empty { display: none; }
 .dev-pick select{flex:1;min-width:0;width:100%;padding:.4rem .4rem;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:#151821;color:inherit;text-overflow:ellipsis}
 .dev-pick.dev-off select{color:#ffb347;border-color:#ffb347}
 /* switched off: the same icon under a red "no" circle */
-.dev-ico{position:relative;display:inline-block;width:1.5em;text-align:center;flex:none}
+.dev-ico{position:relative;display:flex;justify-content:center;width:1.5em;flex:none}
 .dev-off .dev-ico::before,.dev-off .dev-ico::after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
 .dev-off .dev-ico::before{width:1.5em;height:1.5em;box-sizing:border-box;border:2px solid #ff4d4f;border-radius:50%}
 .dev-off .dev-ico::after{width:1.5em;height:2px;background:#ff4d4f;transform:translate(-50%,-50%) rotate(45deg)}
