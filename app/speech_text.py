@@ -35,7 +35,7 @@ def _is_phantom(text: str, loud: bool = False, seconds: float = 0.0) -> bool:
     words = re.findall(r"[a-z']+", text.lower())
     return len(words) >= 8 and len(set(words)) <= 3
 SENT_END = re.compile(r"(?<=[.!?])\s+")
-_ABBREV = re.compile(r"\b(?:Dr|Mr|Mrs|Ms|Prof|St|Sr|Jr|vs|etc|No|[A-HJ-Z])\.$")  # [A-HJ-Z]: an initial, as in "Franklin D. Roosevelt" or "U.S."
+_ABBREV = re.compile(r"\b(?:Dr|Mr|Mrs|Ms|Prof|St|Sr|Jr|vs|etc|No|a\.m|p\.m|e\.g|i\.e|[A-HJ-Z])\.$")  # [A-HJ-Z]: an initial, as in "Franklin D. Roosevelt" or "U.S."
 CLAUSE_END = re.compile(r"[,;:—–]\s")
 _CONJ = re.compile(r"\s(?=(?:and|but|because|when|while|which|then|if|where|although|though|before|after|until|unless)\b)", re.I)
 
@@ -158,10 +158,20 @@ def _is_echo(sess, heard: str) -> bool:
     return False
 
 
+# what the model sometimes writes as something it does, not says: "*smiles*", "(chuckles softly)"
+_ACTION = (r"(?:laughs?|laughing|chuckles?|chuckling|smiles?|smiling|grins?|grinning|sighs?|winks?|winking|nods?|nodding|pauses?|pausing"
+           r"|shrugs?|giggles?|gasps?|clears (?:my |their )?throat|leans? (?:in|back|closer|forward))")
+_STAGE = re.compile(rf"\*\s*{_ACTION}\b[^*]{{0,60}}\*|\(\s*(?:{_ACTION}\b|note\s*:)[^)]{{0,200}}\)", re.I)
+_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]")
+
+
 def _clean(text: str) -> str:
-    text = re.sub(r"\((?:note|\w+)[^)]*\)", "", text, flags=re.I)  # stray "(...)" asides
-    text = re.sub(r"\bNote:.*$", "", text, flags=re.I)
-    return re.sub(r"[*_#`>]+", "", text).replace("\n", " ").strip()
+    """The text as it should be spoken: without stage directions, tags, markup and emoji. Words in brackets are still said."""
+    text = _STAGE.sub("", text)
+    text = re.sub(r"(?:^|(?<=[.!?]\s))Note:.*$", "", text)  # the model talking about its own reply
+    text = re.sub(r"\[[^\[\]]{0,40}\]", "", text)
+    text = _EMOJI.sub("", re.sub(r"[*_#`>()\[\]]+", "", text))
+    return re.sub(r"\s{2,}", " ", text.replace("\n", " ")).strip()
 
 
 def _whole_sentences(tokens):
