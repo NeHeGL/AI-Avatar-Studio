@@ -38,7 +38,7 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
     </form>
     <audio id="avatar-audio" preload="auto"></audio>
     <div class="avatar-actions btn-row chat-buttons">
-      <button type="button" class="btn-ghost" id="chat-mute" disabled>🎤 Mic on</button>
+      <button type="button" class="btn-ghost" id="chat-mute" disabled><span class="dev-ico">🎤</span> Mic on</button>
       <button type="button" class="btn-ghost" id="chat-camtoggle" disabled>Camera</button>
       <details class="chat-devices">
         <summary class="btn-ghost" title="Choose microphone and camera">⚙</summary>
@@ -277,7 +277,7 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
   function showCamera() {
     const on = !!chat?.watching();
     camBtn.disabled = !chat;
-    camBtn.textContent = on ? "📷 Camera on" : saved("camera") === "off" ? "🚫 Camera off" : "🚫 No camera";
+    camBtn.innerHTML = `<span class="dev-ico">📷</span> ${on ? "Camera on" : saved("camera") === "off" ? "Camera off" : "No camera"}`;
     camBtn.classList.toggle("dev-off", !on);
     camBtn.title = on ? "Click to turn the camera off" : "Click to turn the camera on";
   }
@@ -312,7 +312,7 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
     if (!chat) return;
     muteBtn.disabled = true;
     const off = !chat.muted;
-    muteBtn.textContent = off ? "🔇 Mic off" : "🎤 Mic on";
+    muteBtn.innerHTML = `<span class="dev-ico">🎤</span> Mic ${off ? "off" : "on"}`;
     muteBtn.classList.toggle("dev-off", off);
     try {
       await chat.setMuted(off, saved("mic"));

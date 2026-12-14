@@ -1414,3 +1414,8 @@ body .subtitle:empty { display: none; }
 .chat-buttons>button,.chat-buttons summary{padding-left:.9rem;padding-right:.9rem;white-space:nowrap}
 #chat-camtoggle{min-width:9.6rem}
 #chat-mute{min-width:7.4rem}
+/* switched off: the same icon under a red "no" circle */
+.dev-ico{position:relative;display:inline-block;margin-right:.3rem}
+.dev-off .dev-ico::before,.dev-off .dev-ico::after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+.dev-off .dev-ico::before{width:1.5em;height:1.5em;box-sizing:border-box;border:2px solid #ff4d4f;border-radius:50%}
+.dev-off .dev-ico::after{width:1.5em;height:2px;background:#ff4d4f;transform:translate(-50%,-50%) rotate(45deg)}
