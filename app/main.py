@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -10,15 +11,16 @@ import urllib.error
 import urllib.request
 import webbrowser
 from pathlib import Path
+from urllib.parse import unquote
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app import capture, chat, learned, walkthrough
 from app.storage import list_saved_names
-from app.storage import DATA_ROOT, migrate_legacy_layout, purge_unsaved_user_files
+from app.storage import DATA_ROOT, migrate_legacy_layout, profile_dir, purge_unsaved_user_files
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
@@ -346,6 +348,40 @@ class ReplyDoneBody(BaseModel):
     video_url: str
 
 
+REPLY_NAME = re.compile(r"reply_[0-9a-f]+\.mp4")
+
+
+def _reply_file(person: str, name: str):
+    return profile_dir(person) / "cache" / "talk" / name if REPLY_NAME.fullmatch(name) else None
+
+
+@app.get("/api/reply-video/{person}/{name}")
+def api_reply_video(person: str, name: str):
+    """A reply video that is still being made: sent as it is written, to the end."""
+    path = _reply_file(person, name)
+    if path is None or not path.exists():
+        raise HTTPException(404)
+    marker = path.with_suffix(".writing")
+
+    def chunks():
+        last = time.time()
+        with open(path, "rb") as f:
+            while True:
+                data = f.read(65536)
+                if data:
+                    last = time.time()
+                    yield data
+                elif not marker.exists():
+                    yield f.read()  # what came in between the last read and the end
+                    return
+                elif time.time() - last > 30:
+                    return  # the renderer has gone
+                else:
+                    time.sleep(0.03)
+
+    return StreamingResponse(chunks(), media_type="video/mp4", headers={"Cache-Control": "no-store"})
+
+
 @app.post("/api/chat/reply-played")
 def api_reply_played(body: ReplyDoneBody) -> dict:
     """A reply video has been played: delete it (only generated reply_*.mp4 files inside a talk folder)."""
@@ -353,6 +389,16 @@ def api_reply_played(body: ReplyDoneBody) -> dict:
 
     data_root = (Path(__file__).resolve().parent.parent / "data").resolve()
     rel = body.video_url.split("?", 1)[0]
+    if rel.startswith("/api/reply-video/"):
+        parts = [unquote(p) for p in rel[len("/api/reply-video/") :].split("/")]
+        path = _reply_file(*parts) if len(parts) == 2 else None
+        if path is None:
+            return {"ok": False}
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:  # still being sent: it goes with the other old ones later
+            return {"ok": False}
+        return {"ok": True}
     if not rel.startswith("/data/"):
         return {"ok": False}
     path = (data_root / rel[len("/data/"):]).resolve()

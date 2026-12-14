@@ -306,12 +306,15 @@ export async function loadAvatarFace(stageEl, profile, opts = {}) {
     current = new Promise((resolve) => {
       let finished = false;
       let tail = 0;
+      const watch = new AbortController(); // ends the watch on the picture
+      let held = 0;
       const voice = new Audio(voiceUrl);
       voice.preload = "auto";
       const finish = (ok) => {
         if (finished) return;
         finished = true;
         clearTimeout(tail);
+        watch.abort();
         try {
           voice.pause();
           frontVideo()?.pause(); // hold the last frame (the picture of you)
@@ -335,8 +338,9 @@ export async function loadAvatarFace(stageEl, profile, opts = {}) {
         // The reply video runs a little longer than the speech so the head can settle back onto the rest frame. Let it finish:
         // freezing it now would hold the head mid-way and then jump to the rest picture.
         const v = frontVideo();
-        if (v && !v.ended && !v.paused && Number.isFinite(v.duration)) {
-          const left = Math.max(0, v.duration - v.currentTime) * 1000;
+        if (v && !v.ended && !v.paused) {
+          // (a picture still being made has no known length yet: its settling takes about a second)
+          const left = Number.isFinite(v.duration) ? Math.max(0, v.duration - v.currentTime) * 1000 : 1200;
           v.addEventListener(
             "ended",
             () => {
@@ -358,6 +362,19 @@ export async function loadAvatarFace(stageEl, profile, opts = {}) {
         .then(() => {
           if (gen !== runGen) throw Object.assign(new Error("cancelled"), { name: "CancelledError" });
           return startVideo(videoUrl);
+        })
+        .then((v) => {
+          // the picture is played while it is still being made: if it has to wait, the voice waits too, so the lips stay with it
+          const goOn = () => {
+            clearTimeout(held);
+            if (!finished && voice.paused && !voice.ended && voice.currentTime > 0) voice.play().catch(() => {});
+          };
+          v.addEventListener("waiting", () => {
+            if (finished || voice.ended || voice.paused) return;
+            voice.pause();
+            held = setTimeout(goOn, 2000); // never for long: better out of step than silent
+          }, { signal: watch.signal });
+          v.addEventListener("playing", goOn, { signal: watch.signal });
         })
         .then(() =>
           voice

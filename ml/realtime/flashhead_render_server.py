@@ -150,6 +150,12 @@ def prepare(source: Path) -> dict:
 def _frames_for(wav_path: str, crop_png: Path, tail_s: float = 0.0, seed: int = SEED, start: list[np.ndarray] | None = None) -> list[np.ndarray]:
     """FlashHead's streaming loop for one utterance -> list of 512x512 RGB uint8 frames. `start`: the last frames on screen, to move on from
     (without it the motion starts from the photo). Who the face is always comes from the photo, so it does not drift."""
+    _, blocks = _blocks_for(wav_path, crop_png, tail_s, seed, start)
+    return [f for block in blocks for f in block]
+
+
+def _blocks_for(wav_path: str, crop_png: Path, tail_s: float = 0.0, seed: int = SEED, start: list[np.ndarray] | None = None):
+    """-> (how many frames there will be, the frames a block at a time as the model makes them)"""
     get_base_data(PIPE, cond_image_path_or_dir=str(crop_png), base_seed=seed, use_face_crop=False)
     if start is not None:
         x = torch.from_numpy(np.stack(start)).to(PIPE.device).permute(3, 0, 1, 2)[None].to(PIPE.param_dtype) / 127.5 - 1.0
@@ -170,54 +176,84 @@ def _frames_for(wav_path: str, crop_png: Path, tail_s: float = 0.0, seed: int = 
     end_idx = p["cached_audio_duration"] * fps
     start_idx = end_idx - frame_num
     dq = deque([0.0] * cached, maxlen=cached)
-    out = []
-    for piece in speech.reshape(-1, per_slice):
-        dq.extend(piece.tolist())
-        emb = get_audio_embedding(PIPE, np.array(dq), start_idx, end_idx)
-        vid = run_pipeline(PIPE, emb)[motion:]
-        out.append(vid.cpu().numpy().astype(np.uint8))
-    return list(np.concatenate(out, axis=0))
+    pieces = speech.reshape(-1, per_slice)
+
+    def blocks():
+        for piece in pieces:
+            dq.extend(piece.tolist())
+            emb = get_audio_embedding(PIPE, np.array(dq), start_idx, end_idx)
+            vid = run_pipeline(PIPE, emb)[motion:]
+            yield list(vid.cpu().numpy().astype(np.uint8))
+
+    return len(pieces) * slice_len, blocks()
 
 
 # where the last sentence of a reply that is still going left the face: (reply id, sentence number, its last frames)
 _left: tuple[str, int, list[np.ndarray]] | None = None
 
 
-def render_reply(wav_bytes: bytes, source: Path, out_mp4: Path, chain: str = "", index: int = 0, more: bool = False) -> float:
+def render_reply(wav_bytes: bytes, source: Path, out_mp4: Path, chain: str = "", index: int = 0, more: bool = False, ready=None) -> float:
+    """The talking video of one sentence, written to `out_mp4` as it is made (no sound: the page plays the voice itself). `ready()` is
+    called once enough is written that the rest will be there before the player reaches it; a ".writing" file lies beside it until the end."""
     global _left
+    import soundfile as sf
+
     TMP.mkdir(parents=True, exist_ok=True)
-    stem = f"fh_{os.getpid()}_{int(time.time() * 1000)}"
-    wav = TMP / f"{stem}.wav"
+    wav = TMP / f"fh_{os.getpid()}_{int(time.time() * 1000)}.wav"
     wav.write_bytes(wav_bytes)
-    silent = TMP / f"{stem}_v.mp4"
+    marker = out_mp4.with_suffix(".writing")
+    proc = None
     t0 = time.time()
     try:
         prep = prepare(source)
         start = _left[2] if _left and _left[:2] == (chain, index - 1) else None
-        frames = _frames_for(str(wav), prep["crop_png"], tail_s=0.0 if more else TAIL_S, start=start)
+        total, blocks = _blocks_for(str(wav), prep["crop_png"], tail_s=0.0 if more else TAIL_S, start=start)
         if more:  # the next sentence follows: end with the speech, not with the padding up to the model's block length
-            import soundfile as sf
-
-            frames = frames[: max(PIPE.motion_frames_num, int(np.ceil(sf.info(str(wav)).duration * 25)))]
-        _left = (chain, index, [f.copy() for f in frames[-PIPE.motion_frames_num:]]) if more else None
+            total = min(total, max(PIPE.motion_frames_num, int(np.ceil(sf.info(str(wav)).duration * 25))))
         rest = np.array(Image.open(prep["crop_png"].parent / "talk_rest.jpg").convert("RGB")).astype(np.float32)
         # a reply starts exactly on the rest frame and lands exactly back on it, so it joins the waiting animations; between its sentences
         # the face just carries on
-        frames = _ease(frames, rest, n_in=0 if start is not None else EASE_IN_FRAMES, n_out=0 if more else min(EASE_FRAMES, len(frames)))
+        n_in = 0 if start is not None else EASE_IN_FRAMES
+        n_out = 0 if more else min(EASE_FRAMES, total)
+        out_mp4.parent.mkdir(parents=True, exist_ok=True)
+        marker.touch()
         proc = subprocess.Popen(
             ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "512x512", "-r", "25", "-i", "-",
-             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "17", "-bf", "0", str(silent)],
+             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-tune", "zerolatency", "-crf", "17", "-bf", "0", "-g", "12",
+             "-movflags", "frag_keyframe+empty_moov+default_base_moof", "-flush_packets", "1", str(out_mp4)],
             stdin=subprocess.PIPE,
         )
-        for fr in frames:
-            proc.stdin.write(np.ascontiguousarray(fr).tobytes())
+
+        def write(frames, ease_in=0, ease_out=0):
+            if ease_in or ease_out:
+                frames = _ease(frames, rest, n_in=ease_in, n_out=ease_out)
+            for fr in frames:
+                proc.stdin.write(np.ascontiguousarray(fr).tobytes())
+            proc.stdin.flush()
+
+        made: list[np.ndarray] = []
+        sent, n, began = 0, 0, time.time()
+        for block in blocks:
+            made.extend(block)
+            n += 1
+            upto = min(len(made), total - n_out)  # the last frames wait: they are blended onto the rest frame once all is made
+            if upto > sent:
+                write(made[sent:upto], ease_in=n_in if sent == 0 else 0)
+                sent = upto
+            left = -(-(total - len(made)) // len(block))  # blocks still to make
+            if ready and left > 0 and left * (time.time() - began) / n * 1.3 + 0.3 < sent / 25:
+                ready()
+                ready = None
+        write(made[sent:total], ease_out=n_out)
         proc.stdin.close()
-        proc.wait()
-        out_mp4.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(silent), "-i", str(wav), "-c:v", "copy", "-af", "apad", "-c:a", "aac", "-shortest", str(out_mp4)], check=True)
+        if proc.wait() != 0:
+            raise RuntimeError("ffmpeg could not write the reply video")
+        _left = (chain, index, [f.copy() for f in made[total - PIPE.motion_frames_num : total]]) if more else None
     finally:
-        for p in (wav, silent):
-            p.unlink(missing_ok=True)
+        if proc and proc.poll() is None:
+            proc.kill()
+        marker.unlink(missing_ok=True)
+        wav.unlink(missing_ok=True)
     return time.time() - t0
 
 
@@ -362,20 +398,30 @@ def prepare_person(source: str):
 
 
 @app.post("/render")
-async def render(request: Request, source: str, out: str, chain: str = "", index: int = 0, more: int = 0):
+async def render(request: Request, source: str, out: str, chain: str = "", index: int = 0, more: int = 0, stream: int = 0):
     data = await request.body()  # the speech, as WAV
     import asyncio
 
-    def work():
-        with LOCK:
-            return render_reply(data, Path(source), Path(out), chain, index, bool(more))
+    ready, done = threading.Event(), threading.Event()
+    result: dict = {}
 
-    try:
-        secs = await asyncio.to_thread(work)
-        torch.cuda.empty_cache()  # about 2 GB of scratch memory: the talking model on the same card needs it more
-        return {"ok": True, "path": out, "seconds": round(secs, 2)}
-    except Exception as e:  # the app falls back to the animated face on any failure
-        return JSONResponse({"ok": False, "error": str(e)[:300]}, status_code=500)
+    def work():
+        try:
+            with LOCK:
+                result["seconds"] = round(render_reply(data, Path(source), Path(out), chain, index, bool(more), ready.set if stream else None), 2)
+                torch.cuda.empty_cache()  # about 2 GB of scratch memory: the talking model on the same card needs it more
+        except Exception as e:  # the app falls back to the animated face on any failure
+            result["error"] = str(e)[:300]
+            print("render failed:", e, flush=True)
+        finally:
+            done.set()
+            ready.set()
+
+    threading.Thread(target=work, daemon=True).start()
+    await asyncio.to_thread(ready.wait)
+    if "error" in result:
+        return JSONResponse({"ok": False, "error": result["error"]}, status_code=500)
+    return {"ok": True, "path": out, "streaming": not done.is_set(), "seconds": result.get("seconds")}
 
 
 if __name__ == "__main__":

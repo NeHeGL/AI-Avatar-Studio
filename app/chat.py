@@ -222,18 +222,21 @@ def _reply_video_url(canonical_name: str, wav_bytes: bytes, **join) -> str:
             return ""
         talk_dir = user_dir / "talk"
         talk_dir.mkdir(parents=True, exist_ok=True)
-        for old in talk_dir.glob("reply_*.mp4"):  # keep only recent replies
+        for old in talk_dir.glob("reply_*"):  # keep only recent replies
             if time.time() - old.stat().st_mtime > 600:
                 old.unlink(missing_ok=True)
         out = talk_dir / f"reply_{uuid.uuid4().hex[:10]}.mp4"
+        join["stream"] = int(os.environ.get("AVATAR_STREAM_VIDEO", "on").strip().lower() not in ("off", "0", "no"))
         url = os.environ.get("AVATAR_VIDEO_URL", "http://127.0.0.1:8771") + "/render?" + urllib.parse.urlencode({"source": str(source), "out": str(out), **join})
         t0 = time.time()
         req = urllib.request.Request(url, data=wav_bytes, method="POST", headers={"Content-Type": "audio/wav"})
         with urllib.request.urlopen(req, timeout=180) as r:
-            ok = json.loads(r.read()).get("ok")
-        if not ok or not out.exists():
+            done = json.loads(r.read())
+        if not done.get("ok") or not out.exists():
             return ""
-        _log(f"reply video {out.name} in {time.time() - t0:.1f}s")
+        _log(f"reply video {out.name} {'started' if done.get('streaming') else 'made'} in {time.time() - t0:.1f}s")
+        if done.get("streaming"):  # still being written: served as it grows
+            return f"/api/reply-video/{urllib.parse.quote(user_dir.parent.name)}/{out.name}"
         return media_url(str(out))
     except Exception as exc:
         _log("reply video skipped:", exc)
