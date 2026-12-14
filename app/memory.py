@@ -32,9 +32,12 @@ def _answer_guess(sess: "Session", text: str) -> None:
 
 
 def _look(sess: "Session", image: str | None) -> None:
-    """Who is at the camera now. No face in the picture changes nothing."""
+    """Who is at the camera now. No face in the picture changes nothing; no camera means it does not know who is there."""
+    if not image:
+        sess.person, sess.face, sess.guess, sess.asked = None, None, None, False
+        return
     try:
-        sig = _people.signature(image) if image else None
+        sig = _people.signature(image)
         if sig is None:
             return
         pid = _people.identify(sig)

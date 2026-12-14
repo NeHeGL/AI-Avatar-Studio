@@ -111,7 +111,8 @@ def reply_move(can_see: bool) -> tuple[str, bool]:
 
 
 NO_SIGHT = ("You cannot see them: you have no camera, only the words they say to you. If they ask whether you can see them, or about how "
-            "anything looks, say you are unable to see because there is no webcam. Never guess or make up what is there.")
+            "anything looks, say you are unable to see because there is no webcam. Never guess or make up what is there. "
+            "Nor do you know who this is: call them by a name only if they have told you it in this conversation. If it matters, ask.")
 
 
 SIGHT = ("You can see them through their camera: with each message you get a picture of how things look right now. Use it the way a friend would: "
