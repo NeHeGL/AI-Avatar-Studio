@@ -1404,7 +1404,7 @@ body .subtitle:empty { display: none; }
 .voice-flow .step-actions { margin-top: auto; }
 .voice-flow .voice-review-audio { margin: 0 0 0.5rem; }
 /* the microphone and camera switches, Back beside them */
-.dev-btns{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:.5rem}
+.dev-btns{flex:0 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:.5rem}
 /* as wide as the message box and lined up with it: the switches under the box, Back under Send */
 .avatar-stage .stage-right .btn-row.chat-buttons,.btn-row.chat-buttons{width:100%;box-sizing:border-box;max-width:none;margin:.6rem 0 0;padding-left:.6rem;flex-wrap:nowrap;align-items:center;justify-content:flex-start;gap:.5rem}
 .chat-type>button,#back-profile,.dev-btns .dev-btn{flex:0 0 9rem;height:3.2rem;padding:0;text-align:center;justify-content:center}
