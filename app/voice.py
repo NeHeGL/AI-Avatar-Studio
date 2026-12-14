@@ -168,6 +168,7 @@ def _median_pitch(x: np.ndarray, sr: int) -> float | None:
         return None
 # How close a take must be to the person's reference clip, as measured by the voice model's own speaker encoder (1.0 = identical).
 # Measured on real takes: good ones scored 0.93 to 0.99 for every person tried; two takes that sounded like a random other voice scored 0.922 and 0.927.
+PITCH_HOPELESS = 0.20  # this far beyond the allowed range, a take is made again
 VOICE_LIKENESS_MIN = 0.93
 
 
@@ -211,6 +212,19 @@ def _speak(sess: Session, text: str, cancel: "threading.Event | None" = None) ->
         return _speak_takes(spoken, tries, n_words, lo_s, hi_s, window, cancel)
 
 
+def _shift_pitch(x: np.ndarray, sr: int, factor: float) -> np.ndarray:
+    """The same speech, `factor` times higher or lower, at the same speed (Praat's overlap-add, a few milliseconds of work)."""
+    import parselmouth
+    from parselmouth.praat import call
+
+    sound = parselmouth.Sound(np.asarray(x, dtype=np.float64), sr)
+    changed = call(sound, "To Manipulation", 0.01, 60, 400)
+    tier = call(changed, "Extract pitch tier")
+    call(tier, "Multiply frequencies", sound.xmin, sound.xmax, factor)
+    call([tier, changed], "Replace pitch tier")
+    return call(changed, "Get resynthesis (overlap-add)").values[0].astype(np.float32)
+
+
 def _speak_takes(spoken: str, tries: int, n_words: int, lo_s: float, hi_s: float, window, cancel) -> bytes:
     best = None  # (passed the checks, likeness, samples, sample rate)
     for attempt in range(tries):
@@ -220,16 +234,20 @@ def _speak_takes(spoken: str, tries: int, n_words: int, lo_s: float, hi_s: float
         dur = len(x) / sr
         ok = lo_s <= dur < hi_s - 0.3  # a take that ran into the cap was cut off
         mp = _median_pitch(x, sr) if ok else None
-        if ok and window:
-            if mp is not None and not (window[0] <= mp <= window[1]):
-                ok = False
-                _log(f"voice take rejected: pitch {mp:.0f} Hz outside {window[0]:.0f}-{window[1]:.0f} (try {attempt + 1})")
+        off = bool(ok and window and mp is not None and not window[0] <= mp <= window[1])
+        if off and not window[0] * (1 - PITCH_HOPELESS) <= mp <= window[1] * (1 + PITCH_HOPELESS):
+            ok = False  # so far off that it is another voice: moving it back would only sound processed
+            _log(f"voice take rejected: pitch {mp:.0f} Hz far outside {window[0]:.0f}-{window[1]:.0f} (try {attempt + 1})")
         elif not ok:
             _log(f"voice take rejected: {dur:.1f}s for {n_words} words (try {attempt + 1})")
         sim = _likeness() if dur > 0.3 else None
         if ok and sim is not None and sim < VOICE_LIKENESS_MIN:
             ok = False
             _log(f"voice take rejected: does not sound like the person (likeness {sim:.3f}, needs {VOICE_LIKENESS_MIN}) (try {attempt + 1})")
+        if ok and off:  # a good take, only higher or lower than this person usually is: nudge it back rather than make it again
+            target = (window[0] + window[1]) / 2 + (1 if mp > window[1] else -1) * (window[1] - window[0]) / 3
+            x = _shift_pitch(x, sr, target / mp)
+            _log(f"voice pitch adjusted: {mp:.0f} -> {target:.0f} Hz")
         _log(f"voice take {attempt + 1}/{tries}: {'ok' if ok else 'rejected'}, {dur:.1f}s, pitch {mp:.0f} Hz" if mp else f"voice take {attempt + 1}/{tries}: {'ok' if ok else 'rejected'}, {dur:.1f}s",
              f"likeness {sim:.3f}" if sim is not None else "")
         score = sim if sim is not None else 0.0
