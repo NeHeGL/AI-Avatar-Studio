@@ -251,12 +251,28 @@ def voice_select(canonical_name: str, name: str) -> dict:
     return voice_list(canonical_name)
 
 
+def _neighbour(d: Path, name: str) -> str:
+    """The clip to take over when `name` is deleted, if it was the chosen one: the one to its left on the Voice screen (oldest first), or to
+    its right when it was the first. "" when another clip is chosen, or none is left."""
+    shown = [c["name"] for c in voice_list(d.parent.name)["clips"]][::-1] if d.is_dir() else []
+    in_use = [c["name"] for c in voice_list(d.parent.name)["clips"] if c["selected"]] if d.is_dir() else []
+    if name not in in_use or len(shown) < 2:
+        return ""
+    i = shown.index(name)
+    return shown[i - 1] if i else shown[1]
+
+
 def voice_delete(canonical_name: str, name: str) -> dict:
+    from app.voice_prep import SELECTED
+
     d = voice_dir(canonical_name)
     f = d / Path(name).name
     if not f.is_file() or f.name.startswith("_"):
         return {"status": "error", "message": "That clip is not in this profile."}
+    take_over = _neighbour(d, f.name)
     f.unlink(missing_ok=True)
+    if take_over:
+        (d / SELECTED).write_text(take_over, encoding="utf-8")
     profile = get_working_profile(canonical_name)
     profile.voice_phases = [v for v in profile.voice_phases if Path(v.path).name != f.name]
     profile = reconcile_profile(profile)
@@ -272,7 +288,7 @@ _VOICE_TMP = Path(__file__).resolve().parent.parent / "data" / "tmp_render" / "v
 def voice_check(audio_base64: str) -> dict:
     """Analyze one recording (made in the app or uploaded). Nothing is added to the profile yet: the file is held under a token until Save."""
     from app import voice_prep
-    from app.chat import _load_any_audio
+    from app.voice import _load_any_audio
 
     try:
         raw, mime = decode_data_url(audio_base64)
@@ -303,7 +319,7 @@ def voice_check(audio_base64: str) -> dict:
 def voice_save(canonical_name: str, token: str) -> dict:
     """Add a checked recording to the person's voice folder and profile."""
     from app import voice_prep
-    from app.chat import _load_any_audio
+    from app.voice import _load_any_audio
 
     src = next(iter(_VOICE_TMP.glob(f"{Path(token).name}.*")), None) if token else None
     if src is None or not src.exists():

@@ -168,7 +168,7 @@ if __name__ == "__main__":
     try:
         from app.main import run
 
-        run()
+        run(open_browser=not os.environ.get("AVATAR_NO_BROWSER"))  # tests/smoke.py asks for no window
     except KeyboardInterrupt:
         pass
     except Exception as exc:

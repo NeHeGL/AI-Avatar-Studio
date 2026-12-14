@@ -1,0 +1,164 @@
+"""Plain text work on what was heard and what will be said: noise and echo detection, cutting a reply into sentences and moods."""
+from __future__ import annotations
+
+import difflib
+import re
+import time
+
+
+# Things speech models "hear" in silence or noise.
+PHANTOMS = {
+    "you", "thank you", "thanks", "thank you.", "thanks for watching", "thank you for watching", "bye", "bye.",
+    "okay", "ok", "oh", "uh", "um", "hmm", "mm", "mmm", "mhm", "the", "so", "yeah", "i'm sorry", "bye-bye", ".", "...",
+}
+
+
+def _is_phantom(text: str, loud: bool = False, seconds: float = 0.0) -> bool:
+    """Speech models invent text from silence or noise: a stock phrase, or the same short sentence repeated over and over.
+    loud=True means the recording has the level of real speech: then a repeated phrase is a PERSON repeating it ("hello world" ten times),
+    not an invention, so only the stock phrases and nonsense are rejected."""
+    norm = lambda t: t.lower().strip(" .!?,")  # noqa: E731
+    stock = {norm(p) for p in PHANTOMS}
+    if len(text) < 2 or norm(text) in stock:
+        return True
+    if seconds > 1.0 and len(re.findall(r"[a-z']+", text.lower())) / seconds > 5.5:
+        return True  # nobody speaks that fast: the listening model is looping ("you you you you...")
+    parts = [norm(x) for x in re.split(r"[.!?]+", text) if norm(x)]
+    if parts and all(x in stock for x in parts):
+        return True  # only stock phrases, however loud ("Thank you. Thank you. Bye-bye.")
+    if len(parts) >= 4 and len(set(parts)) == 1 and len(parts[0].split()) == 1:
+        return True  # one word said over and over, however loud ("Nice. Nice. Nice. Nice.")
+    if loud:
+        return False
+    if len(parts) >= 3 and len(set(parts)) <= max(1, len(parts) // 4):  # one phrase repeated
+        return True
+    words = re.findall(r"[a-z']+", text.lower())
+    return len(words) >= 8 and len(set(words)) <= 3
+SENT_END = re.compile(r"(?<=[.!?])\s+")
+_ABBREV = re.compile(r"\b(?:Dr|Mr|Mrs|Ms|Prof|St|Sr|Jr|vs|etc|No)\.$")
+CLAUSE_END = re.compile(r"[,;:—–]\s")
+_CONJ = re.compile(r"\s(?=(?:and|but|because|when|while|which|then|if|where|although|though|before|after|until|unless)\b)", re.I)
+
+
+# a chunk must never END on one of these: the sentence is obviously unfinished there ("... one of the" / "... going to")
+_DANGLING = {"a", "an", "the", "to", "of", "in", "on", "at", "for", "with", "from", "by", "my", "your", "his", "her", "our", "their", "its",
+             "i", "we", "you", "he", "she", "they", "it", "is", "are", "was", "were", "be", "been", "am", "do", "did", "does", "have", "has",
+             "had", "not", "no", "very", "just", "really", "so", "that", "this", "these", "those", "some", "any", "than", "as", "into", "about"}
+
+
+def _sentences(tokens, first_min=14, first_max=38, later_min=34, later_max=80):
+    """Split a token stream into speakable chunks, sized for a voice that works slower than real time.
+
+    The FIRST chunk is short, so the first sound comes early: it ends at a natural pause (comma, dash, sentence end) once it has `first_min`
+    characters, or, if the sentence runs on, before a joining word ("and", "but", "because"...) once it passes `first_max`. Later chunks
+    are medium (`later_min`..`later_max`): a long chunk leaves a long silence while its voice is made, and every chunk is its own video, so
+    they are not made too short either. Lengths ignore the [mood] tags. Chunks only ever end at a natural pause, so the voice sounds the same."""
+    vis = lambda t: len(_TAG.sub("", t).strip())
+
+    def cut(buf: str, first: bool):
+        """Index to cut `buf` at (the text before it is spoken now), or None to wait for more words."""
+        lo, hi = (first_min, first_max) if first else (later_min, later_max)
+        end_min = 14 if first else 18  # a sentence end is the most natural place to cut, so it needs less text than a comma does
+        ends = [m.end() for m in SENT_END.finditer(buf) if vis(buf[: m.start()]) >= end_min and not _ABBREV.search(buf[: m.start()].strip())]
+        if ends:
+            return ends[0]
+        for m in CLAUSE_END.finditer(buf):  # a comma / dash: a natural pause, if the text before it is long enough and the sentence is not about to end
+            if vis(buf[: m.end()]) >= lo and not _ABBREV.search(buf[: m.end()].strip()):
+                rest = buf[m.end():]
+                if not SENT_END.search(rest) or vis(rest) > 12:
+                    return m.end()
+        if vis(buf) >= hi:  # no pause yet and the sentence runs on: break before a joining word, else wait
+            for m in reversed(list(_CONJ.finditer(buf))):
+                left = _TAG.sub("", buf[: m.start()]).strip()
+                last = re.sub(r"[^a-z']", "", left.split()[-1].lower()) if left.split() else ""
+                joiner = buf[m.end():].split(None, 1)[0].lower() if buf[m.end():].split() else ""
+                # "or" is never a break (it joins the things in a list: "rocks or fossils"); "and" only after a full clause, never a short phrase
+                if joiner == "and" and len(left.split()) < 8:
+                    continue
+                if vis(left) >= lo and last not in _DANGLING:
+                    return m.start() + 1
+        return None
+
+    buf, first = "", True
+    for tok in tokens:
+        buf += tok
+        while True:
+            at = cut(buf, first)
+            if at is None:
+                break
+            piece, buf = buf[:at].strip(), buf[at:].lstrip()
+            if piece:
+                yield piece
+            first = False
+    if buf.strip():
+        yield buf.strip()
+EMOTIONS = ("happy", "amused", "surprised", "interested", "puzzled", "concerned", "thoughtful", "playful", "neutral")
+_TAG = re.compile(r"\[\s*([A-Za-z]+)\s*\]\s*")
+
+
+def _split_mood(sent: str, last: str = "neutral") -> tuple[str, str]:
+    """The reply model starts each sentence with a mood tag like [amused]. Returns (sentence without tags, mood).
+    If the tag is missing, a few cheap cues guess it, otherwise the previous mood carries on."""
+    mood = ""
+    for m in _TAG.finditer(sent):
+        if m.group(1).lower() in EMOTIONS:
+            mood = m.group(1).lower()
+            break
+    text = _TAG.sub("", sent).strip()
+    if not mood:
+        low = text.lower()
+        if re.search(r"\b(ha(ha)+|lol|funny|hilarious|joke)\b", low):
+            mood = "amused"
+        elif re.search(r"\b(wow|no way|seriously|what the|oh my|really\?)", low) or low.endswith("?!"):
+            mood = "surprised"
+        elif re.search(r"\b(sorry|sad|unfortunately|that sucks|i'm afraid)\b", low):
+            mood = "concerned"
+        elif re.search(r"\b(hmm+|let me think|i guess|maybe)\b", low):
+            mood = "thoughtful"
+        elif text.endswith("?"):
+            mood = "interested"
+        else:
+            mood = last
+    return text, mood
+
+
+def _echo_words(s: str) -> list[str]:
+    """Words for comparing speech with speech: lower case, no punctuation, contractions spelled out ("I'm" = "i am")."""
+    s = s.lower().replace("’", "'")
+    for a, b in (("won't", "will not"), ("can't", "can not"), ("n't", " not"), ("'m", " am"), ("'re", " are"), ("'ve", " have"),
+                 ("'ll", " will"), ("'d", " would"), ("'s", " is")):
+        s = s.replace(a, b)
+    return re.sub(r"[^a-z0-9 ]+", " ", s).split()
+
+
+def _is_echo(sess, heard: str) -> bool:
+    """True if what the microphone 'heard' is the avatar's own recent speech coming back through the speakers.
+
+    The microphone is ignored while it talks, so this only catches the tail of its voice fading out of the room. Its words are
+    transcribed accurately and we know every sentence it made: a long, nearly exact repeat of them is its echo. (A short reply that
+    repeats its words is a person answering, so it is kept.)"""
+
+    now = time.time()
+    recent = [t for ts, t in getattr(sess, "recent_said", []) if now - ts < 90]
+    h = _echo_words(heard)
+    if not recent:
+        return False
+    spans = [_echo_words(r) for r in recent]
+    spans += [sum(spans[i:i + 3], []) for i in range(len(spans))]  # a phrase may run across two sentences
+    if len(h) < 3:
+        return False
+    need = 0.85 * len(h)
+    for r in spans:
+        sm = difflib.SequenceMatcher(None, h, r, autojunk=False)
+        blocks = sm.get_matching_blocks()
+        matched = sum(b.size for b in blocks)
+        longest = max((b.size for b in blocks), default=0)
+        if matched >= need and longest >= 3:
+            return True
+    return False
+
+
+def _clean(text: str) -> str:
+    text = re.sub(r"\((?:note|\w+)[^)]*\)", "", text, flags=re.I)  # stray "(...)" asides
+    text = re.sub(r"\bNote:.*$", "", text, flags=re.I)
+    return re.sub(r"[*_#`>]+", "", text).replace("\n", " ").strip()

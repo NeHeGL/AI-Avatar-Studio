@@ -31,6 +31,8 @@ Open:
 Tried and rejected: Ditto face (mouth like a puppet), FlashHead Pro (6x slower than Lite), OpenBMB's 4-bit model (slower on Windows),
 Qwen3-TTS 0.6B (barely faster, drifts off-voice more). SoulX-LiveAct is too slow for one 5090.
 
+Tests: tests/smoke.py (starts the app if needed, one real chat turn). app/chat.py is split into llm, voice, prompts, memory, pronounce, speech_text.
+
 Voices: the clip picked on the Voice screen (voice/selected.txt) is used alone; with none picked, voice/reference.wav as it is, else every recording.
 People: app/people.py recognises faces (OpenCV, CPU); data/people/<name>_<id>.json. Notes about an unrecognised person are not saved.
 `_archive/` (excluded from git, contains personal recordings, never commit) holds spare recordings and unfinished code.
