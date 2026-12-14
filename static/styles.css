@@ -1418,4 +1418,4 @@ body .subtitle:empty { display: none; }
 /* the switches keep the size of Send; Back takes the rest, to Send's right edge */
 .avatar-stage .stage-right .btn-row.chat-buttons{padding-left:0;padding-right:0}
 .chat-buttons .dev-btns{flex:0 0 auto;flex-wrap:nowrap}
-.chat-buttons #back-profile{flex:1 1 0;min-width:0}
+.chat-buttons #back-profile{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:.35rem}
