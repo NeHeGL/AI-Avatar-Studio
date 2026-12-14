@@ -35,7 +35,7 @@ def _is_phantom(text: str, loud: bool = False, seconds: float = 0.0) -> bool:
     words = re.findall(r"[a-z']+", text.lower())
     return len(words) >= 8 and len(set(words)) <= 3
 SENT_END = re.compile(r"(?<=[.!?])\s+")
-_ABBREV = re.compile(r"\b(?:Dr|Mr|Mrs|Ms|Prof|St|Sr|Jr|vs|etc|No)\.$")
+_ABBREV = re.compile(r"\b(?:Dr|Mr|Mrs|Ms|Prof|St|Sr|Jr|vs|etc|No|[A-HJ-Z])\.$")  # [A-HJ-Z]: an initial, as in "Franklin D. Roosevelt" or "U.S."
 CLAUSE_END = re.compile(r"[,;:—–]\s")
 _CONJ = re.compile(r"\s(?=(?:and|but|because|when|while|which|then|if|where|although|though|before|after|until|unless)\b)", re.I)
 
