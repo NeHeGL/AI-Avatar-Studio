@@ -35,4 +35,3 @@ Tests: tests/smoke.py (starts the app if needed, one real chat turn). app/chat.p
 
 Voices: the clip picked on the Voice screen (voice/selected.txt) is used alone; with none picked, voice/reference.wav as it is, else every recording.
 People: app/people.py recognises faces (OpenCV, CPU); data/people/<name>_<id>.json. Notes about an unrecognised person are not saved.
-`_archive/` (excluded from git, contains personal recordings, never commit) holds spare recordings and unfinished code.
