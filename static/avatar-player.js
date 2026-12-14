@@ -42,7 +42,7 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
         <label class="dev-pick" title="Camera"><span class="dev-ico">📷</span><select id="chat-cam" aria-label="Camera" disabled></select></label>
         <label class="dev-pick" title="Microphone"><span class="dev-ico">🎤</span><select id="chat-mic" aria-label="Microphone" disabled></select></label>
       </div>
-      <button type="button" class="btn-ghost" id="back-profile">Back to settings</button>
+      <button type="button" class="btn-ghost" id="back-profile" title="Back to profile settings">Back</button>
     </div>
     </div>
   `;
