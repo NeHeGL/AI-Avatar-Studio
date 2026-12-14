@@ -59,7 +59,7 @@ It starts at 8-bit in its own window. Add `--16bit` or `--4bit`, and `--web` for
 Download this repository (**Code**, then **Download ZIP**, or `git clone`), then:
 
 1. Double-click **install.bat**.
-2. Start it with one of **Start AI Avatar Studio App 16-bit / 8-bit / 4-bit.bat** (own window) or **Start AI Avatar Studio Web 16-bit / 8-bit / 4-bit.bat** (browser tab).
+2. Start it with **AI Avatar Studio App (8-bit, recommended).bat** (own window) or **AI Avatar Studio Web (8-bit, recommended).bat** (browser tab). The 16-bit and 4-bit versions of each are there too.
 
 Closing the app window (or the browser tab) stops everything; **Stop AI Avatar Studio.bat** does the same, and the window closes with it. The server runs hidden; its log is `data/_server.log`, and each model's log is in `data/tmp_render/`. **build.bat** builds `dist/AI-Avatar-Studio.exe` (it needs [uv](https://docs.astral.sh/uv/)).
 
