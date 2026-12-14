@@ -340,5 +340,6 @@ def voice_save(canonical_name: str, token: str) -> dict:
     profile = reconcile_profile(profile)
     profile.touch()
     save_draft(profile)
-    (d / "_ref.json").unlink(missing_ok=True)  # the clean reference is rebuilt with the new clip included
+    (d / "_ref.json").unlink(missing_ok=True)  # the clean reference is rebuilt from it
+    voice_select(canonical_name, dest.name)  # what was just added is the one to use
     return {"status": "ok", "profile": profile_summary(profile)}
