@@ -23,15 +23,15 @@ def vram_gb() -> float:
 
 
 # MiniCPM's bits by card size; a card reports a little under its nominal size, hence the slack
-ONLY_4BIT_BELOW_GB = 22  # 16 and 20 GB cards
-NO_16BIT_BELOW_GB = 30  # 24 GB cards
+ONLY_4BIT_BELOW_GB = 22  # 16 GB cards
+FULL_FROM_GB = 30  # 32 GB cards and up; a 24 GB card drops one step
 
 
 def minicpm_bits(asked: str) -> str:
-    """What MiniCPM is loaded in: what the launcher asked for, lowered if this card cannot hold it."""
+    """What MiniCPM is loaded in. `asked`: "8" (normal) or "16" (Max Quality) is the step for a 32 GB card; smaller cards are lowered."""
     gb = vram_gb()
     if 0 < gb < ONLY_4BIT_BELOW_GB:
         return "4"
-    if 0 < gb < NO_16BIT_BELOW_GB and asked == "16":
-        return "8"
+    if 0 < gb < FULL_FROM_GB:
+        return {"16": "8", "8": "4"}.get(asked, asked)
     return asked

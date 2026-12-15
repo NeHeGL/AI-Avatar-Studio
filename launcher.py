@@ -5,7 +5,7 @@ built by build_standalone.py. Put it in the folder (or on the drive) where you w
 creates an "AI Avatar Studio" folder beside itself. The models are downloaded by the app, with progress on its start screen.
 
   "AI-Avatar-Studio.exe"              set up whatever is missing, then start the app
-  "AI-Avatar-Studio.exe" --16bit      MiniCPM as downloaded instead of 8-bit (more graphics memory); --4bit for less than 8-bit
+  "AI-Avatar-Studio.exe" --max        Max Quality: the biggest model the graphics card holds; --4bit for the smallest
   "AI-Avatar-Studio.exe" --web        open it in a browser tab instead of its own window
   "AI-Avatar-Studio.exe" --check      unpack and report what would be done; installs nothing, starts nothing
   "AI-Avatar-Studio.exe" --install-only   set up the Python environments, but do not start the app
@@ -98,7 +98,7 @@ def stop_old_servers(app: Path) -> None:
 
 
 def start(app: Path, args: set[str]) -> int:
-    bits = "4" if "--4bit" in args else "16" if "--16bit" in args else "8"
+    bits = "4" if "--4bit" in args else "16" if "--max" in args else "8"
     env = dict(os.environ, AVATAR_WINDOW="web" if "--web" in args else "app", AVATAR_LLM_MODE="relaxed", AVATAR_MINICPM_BITS=bits, AVATAR_FACE_BITS="4")
     say("Closing any old AI Avatar Studio servers first ...")
     stop_old_servers(app)

@@ -1,3 +1,3 @@
 @echo off
-rem In a browser tab. Picks what fits the graphics card: MiniCPM in 8-bit with 24 GB or more, in 4-bit with 16 or 20 GB.
+rem In a browser tab. The one to use: MiniCPM in 8-bit on a 32 GB card, in 4-bit on 16 or 24 GB.
 call "%~dp0tools\start.bat" web 8

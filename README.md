@@ -12,7 +12,7 @@ I made this because I wanted to bring people back from the dead, even just for a
 
 ## New in this version
 
-**The engine has been replaced, and it is designed for a 32 GB graphics card. 16 GB cards now use 4-bit automatically (24 GB is untested).**
+**The engine has been replaced, and it is designed for a 32 GB graphics card. 16 and 24 GB cards use a smaller model automatically.**
 
 - **One model hears, sees and replies.** MiniCPM-o 4.5 takes over from the separate speech-to-text and chat models. It listens to your voice itself and can look at you through the camera while you talk.
 - **Much faster speech.** Speech is now made about 3 to 4 times faster than it plays. Before, it took about twice as long to make as to play.
@@ -71,15 +71,25 @@ Listening, seeing, thinking, speaking and the face video all run on your own PC,
 
 ## Hardware
 
-Designed for an NVIDIA card with **32 GB** of graphics memory (developed on an RTX 5090). A **16 GB** card is loaded in 4-bit automatically, whichever file you start. That has only been tested by simulation (a 32 GB card with all but 16 GB blocked off): it fit with about 0.6 GB to spare, so close games, videos and other programs that use the graphics card. It has not been tried on a real 16 GB card. A **24 GB card may work** in 8-bit, but that has not been tried. Windows 10/11, about **50 GB** of free disk space. Cards under 16 GB are not supported.
+Designed for an NVIDIA card with **32 GB** of graphics memory (developed on an RTX 5090). Cards of 16 and 24 GB run too, with a smaller model (below), but they are tight. Windows 10/11, about **50 GB** of free disk space. Cards under 16 GB are not supported.
 
 MiniCPM, the voice and the face share the card. The app picks how MiniCPM is loaded to suit yours:
 
-| Graphics card | **AI Avatar Studio App** | **AI Avatar Studio App (32GB)** |
+| Graphics card | Normal | Max Quality |
 |---|---|---|
-| 16 or 20 GB | 4-bit | 4-bit |
-| 24 GB | 8-bit | 8-bit |
-| 32 GB | 8-bit: answered about as well as 16-bit in our tests | 16-bit: MiniCPM as downloaded. Little memory is left over, so close other programs that use the graphics card, or it slows badly |
+| 16 GB | 4-bit | 4-bit |
+| 24 GB | 4-bit | 8-bit |
+| 32 GB | 8-bit | 16-bit |
+
+**Normal** is **AI Avatar Studio App.bat** or **Web.bat**, or the exe as it is. **Max Quality** is the **(Max Quality)** .bat files, or the exe with `--max`.
+
+What has been tried, all on a 32 GB RTX 5090 (16 and 24 GB by blocking off the rest of the card, not on real cards of those sizes):
+
+- **16 GB, 4-bit:** fits with only about 0.6 GB to spare. Close games, videos and other programs that use the graphics card.
+- **24 GB, 4-bit:** not tested by itself. It needs less memory than the 8-bit below.
+- **24 GB, 8-bit (Max Quality):** works, but it is tight: the first replies were slow (10 to 15 s) and some data moved into system RAM.
+- **32 GB, 8-bit:** answered about as well as 16-bit in our tests.
+- **32 GB, 16-bit (Max Quality):** works with other programs closed, with about 0.6 GB to spare. With them open it can slow badly.
 
 The face model is always loaded in 4-bit. Close other programs that use the graphics card.
 
@@ -92,14 +102,14 @@ You need an NVIDIA driver and an internet connection. Python does not need to be
 1. Download the `.zip` from the latest [Release](../../releases) and extract it where you want the app and its downloads to live.
 2. Run **AI-Avatar-Studio.exe**. It unpacks the app into an `AI Avatar Studio` folder beside it, sets up Python and the packages, and starts. The models download with progress on the start screen.
 
-It starts at 8-bit in its own window. Add `--16bit` or `--4bit`, and `--web` for a browser tab. Windows may warn about an unknown publisher, because the program is not signed: choose **More info**, then **Run anyway**.
+It starts in its own window with the normal model for your card. Add `--max` for Max Quality, `--4bit` for the smallest model, and `--web` for a browser tab. Windows may warn about an unknown publisher, because the program is not signed: choose **More info**, then **Run anyway**.
 
 ### From the source code
 
 Download this repository (**Code**, then **Download ZIP**, or `git clone`), then:
 
 1. Double-click **install.bat**.
-2. Start it with **AI Avatar Studio App.bat** (own window) or **AI Avatar Studio Web.bat** (browser tab). The **(32GB)** version of each is for 32 GB cards that have nothing else using them.
+2. Start it with **AI Avatar Studio App.bat** (own window) or **AI Avatar Studio Web.bat** (browser tab). The **(Max Quality)** version of each loads the biggest model your card holds.
 
 Closing the app window (or the browser tab) stops everything; **Stop AI Avatar Studio.bat** does the same, and the window closes with it. The server runs hidden; its log is `data/_server.log`, and each model's log is in `data/tmp_render/`. **build.bat** builds `dist/AI-Avatar-Studio.exe` (it needs [uv](https://docs.astral.sh/uv/)).
 
