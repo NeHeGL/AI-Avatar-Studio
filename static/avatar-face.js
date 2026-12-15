@@ -292,14 +292,27 @@ export async function loadAvatarFace(stageEl, profile, opts = {}) {
   }
   /** Hand the screen back to the waiting animations. */
   function rest() {
+    heldForMore = false;
     release(false);
     clearTimeout(resumeTimer);
     mainActive = false;
     bankVideo.style.opacity = "0";
     tickBank();
   }
+  let heldForMore = false; // the last frame is up, waiting for a next sentence
+  /** The reply is over. A sentence is often sent as "more follows" before that is known: without this the face held still until the
+   *  watchdog gave up, over 10 s later. */
+  function replyOver() {
+    if (!heldForMore || current || !bankOn()) return;
+    heldForMore = false;
+    clearTimeout(fadeTimer);
+    fadeTimer = setTimeout(() => {
+      if (!current) rest();
+    }, 500);
+  }
   function run({ videoUrl, voiceUrl, maxMs, label, onStart, more }) {
     const gen = runGen;
+    heldForMore = false;
     mainActive = true;
     clearTimeout(bankTimer);
     clearTimeout(resumeTimer);
@@ -332,6 +345,8 @@ export async function loadAvatarFace(stageEl, profile, opts = {}) {
           fadeTimer = setTimeout(() => {
             if (!current) rest();
           }, 500);
+        } else {
+          heldForMore = true;
         }
         resolve(ok);
       };
@@ -409,6 +424,7 @@ export async function loadAvatarFace(stageEl, profile, opts = {}) {
 
   return {
     playReply,
+    replyOver,
     cancelPending,
     release,
     whenIdle: () => current || Promise.resolve(),

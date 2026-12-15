@@ -86,7 +86,7 @@ MiniCPM, the voice and the face share the card. The app picks how MiniCPM is loa
 What has been tried, all on a 32 GB RTX 5090 (16 and 24 GB by blocking off the rest of the card, not on real cards of those sizes):
 
 - **16 GB, 4-bit:** fits with only about 0.6 GB to spare. Close games, videos and other programs that use the graphics card.
-- **24 GB, 4-bit:** not tested by itself. It needs less memory than the 8-bit below.
+- **24 GB, 4-bit:** normal chat ran well, with about 2 GB to spare and nothing moved into system memory.
 - **24 GB, 8-bit (Max Quality):** works, but it is tight: the first replies were slow (10 to 15 s) and some data moved into system RAM.
 - **32 GB, 8-bit:** answered about as well as 16-bit in our tests.
 - **32 GB, 16-bit (Max Quality):** works with other programs closed, with about 0.6 GB to spare. With them open it can slow badly.

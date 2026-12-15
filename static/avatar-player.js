@@ -1,5 +1,5 @@
-import { createVoiceChat } from "/static/voice-chat.js?v=75";
-import { loadAvatarFace } from "/static/avatar-face.js?v=48";
+import { createVoiceChat } from "/static/voice-chat.js?v=76";
+import { loadAvatarFace } from "/static/avatar-face.js?v=49";
 
 /**
  * The chat avatar: the person's photo with its waiting animations and lip-sync reply videos, plus the voice chat.
@@ -219,6 +219,7 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
           meterBar.style.width = `${Math.min(100, v * 600)}%`;
           meterThr.style.left = `${Math.min(100, thr * 600)}%`;
         },
+        onReplyDone: () => avatarFace?.replyOver(),
         onSkip: () => {
           clipGen++;
           avatarFace?.cancelPending();

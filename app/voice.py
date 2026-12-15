@@ -116,6 +116,7 @@ def _use_voice(key: str, ref_wav: Path) -> None:
     if _state["voice_key"] != key:
         _state["voice_prompt"] = (str(ref_wav), _ref_text(ref_wav))
         _state["voice_key"] = key
+        _state["likeness_seen"] = []  # what takes of this voice score, kept while it is the one in use
         x, sr = _load_any_audio(ref_wav)
         mp = _median_pitch(np.asarray(x, dtype=np.float32), sr)
         # the pitch a take of this person may have when nothing else is set: the voice model now and then drifts to a generic voice (a take
@@ -191,6 +192,16 @@ def _median_pitch(x: np.ndarray, sr: int) -> float | None:
 # Measured on real takes: good ones scored 0.93 to 0.99 for every person tried; two takes that sounded like a random other voice scored 0.922 and 0.927.
 PITCH_HOPELESS = 0.20  # this far beyond the allowed range, a take is made again
 VOICE_LIKENESS_MIN = 0.93
+# A take well below what this person's takes usually score is made again too: one at 0.954 for a voice that usually gets 0.984 "sounded very
+# odd", as did one at 0.944 for another that usually gets 0.975. Measured per voice, since some voices score lower all round.
+LIKENESS_DROP = 0.02
+
+
+def _likeness_floor() -> float:
+    seen = _state.get("likeness_seen") or []
+    if len(seen) < 5:  # too few to know what is usual
+        return VOICE_LIKENESS_MIN
+    return max(VOICE_LIKENESS_MIN, sorted(seen)[len(seen) // 2] - LIKENESS_DROP)
 
 
 def _likeness() -> float | None:
@@ -225,7 +236,7 @@ def _speak(sess: Session, text: str, cancel: "threading.Event | None" = None) ->
     tries = int(prof.get("max_tries", 0))
     n_words = max(1, len(spoken.split()))
     # only a poor take is made again. A short line is cheap to redo and the likeliest to come out high; redoing a long one is a long silence
-    tries = max(tries, 4 if n_words <= 10 else 2)
+    tries = max(tries, 8 if n_words <= 10 else 2)  # the loop stops at the first good one
     lo_s, hi_s = n_words * 0.12, n_words * 0.9 + 2.0  # a take far outside this is a ramble or a cut-off
     with _lock:
         if cancel is not None and cancel.is_set():
@@ -251,13 +262,17 @@ def _speak_takes(spoken: str, tries: int, n_words: int, lo_s: float, hi_s: float
         elif not ok:
             _log(f"voice take rejected: {dur:.1f}s for {n_words} words (try {attempt + 1})")
         sim = _likeness() if dur > 0.3 else None
-        if ok and sim is not None and sim < VOICE_LIKENESS_MIN:
+        floor = _likeness_floor()
+        if sim is not None:
+            _state["likeness_seen"] = [*(_state.get("likeness_seen") or []), sim][-30:]
+        if ok and sim is not None and sim < floor:
             ok = False
-            _log(f"voice take rejected: does not sound like the person (likeness {sim:.3f}, needs {VOICE_LIKENESS_MIN}) (try {attempt + 1})")
+            _log(f"voice take rejected: does not sound like the person (likeness {sim:.3f}, needs {floor:.3f}) (try {attempt + 1})")
         _log(f"voice take {attempt + 1}/{tries}: {('high or low' if off else 'ok') if ok else 'rejected'}, {dur:.1f}s, pitch {mp:.0f} Hz" if mp else f"voice take {attempt + 1}/{tries}: {'ok' if ok else 'rejected'}, {dur:.1f}s",
              f"likeness {sim:.3f}" if sim is not None else "")
-        # keep the best take so far: passed the checks, then in the person's usual pitch (or nearest to it), then most like them
-        rank = (ok, not off, -abs(mp - sum(window) / 2) if off else 0.0, sim if sim is not None else 0.0)
+        # keep the best take so far: passed the checks, then in the person's usual pitch, then most like them. Among takes that all miss
+        # the pitch, likeness decides: the one a shade closer in pitch was often the one that sounded least like the person
+        rank = (ok, not off, sim if sim is not None else 0.0)
         if best is None or rank > best[0]:
             best = (rank, x, sr, mp, off)
         if ok and not off:
@@ -266,5 +281,5 @@ def _speak_takes(spoken: str, tries: int, n_words: int, lo_s: float, hi_s: float
     if not rank[0]:
         _log("no take passed the voice checks; using the one closest to the person's voice")
     elif off:  # used as it is: moving the pitch afterwards sounds processed
-        _log(f"every take was higher or lower than usual; using the nearest, {mp:.0f} Hz")
+        _log(f"every take was higher or lower than usual; using the one most like the person, {mp:.0f} Hz")
     return _wav_bytes(_level_to(x, sr), sr)

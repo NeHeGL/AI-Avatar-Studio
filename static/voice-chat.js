@@ -254,6 +254,7 @@ export function createVoiceChat(o) {
     }
     streamDone = true;
     await chain;
+    o.onReplyDone?.(); // every sentence of it has been said
   }
 
   function runTurn(body, retried = false) {
