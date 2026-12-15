@@ -138,7 +138,8 @@ def _is_echo(sess, heard: str) -> bool:
 
     The microphone is ignored while it talks, so this only catches the tail of its voice fading out of the room. Its words are
     transcribed accurately and we know every sentence it made: a long, nearly exact repeat of them is its echo. (A short reply that
-    repeats its words is a person answering, so it is kept.)"""
+    repeats its words is a person answering, so it is kept.) A short phrase must match in one unbroken run: "What would you make?" is not an
+    echo of "What kind of things would you make?". And what is heard a second time is a person saying it again: an echo does not come back."""
 
     now = time.time()
     recent = [t for ts, t in getattr(sess, "recent_said", []) if now - ts < 90]
@@ -149,13 +150,17 @@ def _is_echo(sess, heard: str) -> bool:
     spans += [sum(spans[i:i + 3], []) for i in range(len(spans))]  # a phrase may run across two sentences
     if len(h) < 3:
         return False
+    before, when = getattr(sess, "last_echo", (None, 0.0))
+    if h == before and now - when < 60:
+        return False
     need = 0.85 * len(h)
     for r in spans:
         sm = difflib.SequenceMatcher(None, h, r, autojunk=False)
         blocks = sm.get_matching_blocks()
         matched = sum(b.size for b in blocks)
         longest = max((b.size for b in blocks), default=0)
-        if matched >= need and longest >= 3:
+        if matched >= need and longest >= (need if len(h) < 7 else 3):
+            sess.last_echo = (h, now)
             return True
     return False
 
