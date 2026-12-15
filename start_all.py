@@ -167,6 +167,13 @@ def _clear_temp_renders() -> None:
 
 if __name__ == "__main__":
     _clear_temp_renders()
+    from app import hardware
+
+    asked = os.environ.get("AVATAR_MINICPM_BITS") or "8"
+    bits = hardware.minicpm_bits(asked)
+    os.environ["AVATAR_MINICPM_BITS"] = bits  # the services started below take it from here
+    if bits != asked:
+        print(f"{hardware.vram_gb():.0f} GB graphics card: MiniCPM is loaded in {bits}-bit so that everything fits")
     print("AI Avatar Studio: starting the live face and the video renderer in the background...")
     for name, exe, script, log, needs in CHILDREN:
         _procs[name] = _start(name, exe, script, log, needs)

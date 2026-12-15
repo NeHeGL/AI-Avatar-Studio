@@ -3,7 +3,7 @@ setlocal
 title AI Avatar Studio
 cd /d "%~dp0.."
 
-:: Shared by the six "AI Avatar Studio App|Web" launchers:  start.bat  app^|web  16^|8^|4
+:: Shared by the two "AI Avatar Studio App" launchers:  start.bat  app^|web  16^|8^|4   (start_all.py lowers it on a card it does not fit)
 :: app = its own window, web = a browser tab. The number is how MiniCPM is loaded (16 = as downloaded, 8 or 4 = compressed: less graphics memory).
 set AVATAR_WINDOW=%~1
 set AVATAR_MINICPM_BITS=%~2

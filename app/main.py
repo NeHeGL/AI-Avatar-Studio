@@ -501,6 +501,15 @@ async def api_chat_turn(body: ChatTurnBody, request: Request) -> StreamingRespon
     gen = chat.turn_stream(body.canonical_name, body.text, body.token, body.nudge, cancel, body.played, body.image)
 
     class Reply(StreamingResponse):
+        async def __call__(self, scope, receive, send) -> None:
+            # Close the reply however the response ends. When the page hangs up, the stream below is often left paused rather than
+            # finished, so its own clean-up did not run and the next reply waited up to 30 s for this one to let go.
+            try:
+                await super().__call__(scope, receive, send)
+            finally:
+                cancel.set()
+                threading.Thread(target=_close_reply, args=(gen,), daemon=True).start()
+
         async def listen_for_disconnect(self, receive) -> None:
             # Told the moment the page hangs up. (Asking request.is_disconnected() does not work: this listener takes the message first,
             # and the reply was then only noticed as dropped once its next sentence had been made.)
@@ -508,12 +517,8 @@ async def api_chat_turn(body: ChatTurnBody, request: Request) -> StreamingRespon
             cancel.set()
 
     async def stream():
-        try:
-            async for chunk in iterate_in_threadpool(gen):
-                yield chunk
-        finally:
-            cancel.set()
-            threading.Thread(target=_close_reply, args=(gen,), daemon=True).start()
+        async for chunk in iterate_in_threadpool(gen):
+            yield chunk
 
     return Reply(stream(), media_type="application/x-ndjson")
 

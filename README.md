@@ -12,7 +12,7 @@ I made this because I wanted to bring people back from the dead, even just for a
 
 ## New in this version
 
-**The engine has been replaced, and it is designed for a 32 GB graphics card (24 GB may work in 4-bit mode).**
+**The engine has been replaced, and it is designed for a 32 GB graphics card. 16 GB cards now use 4-bit automatically (24 GB is untested).**
 
 - **One model hears, sees and replies.** MiniCPM-o 4.5 takes over from the separate speech-to-text and chat models. It listens to your voice itself and can look at you through the camera while you talk.
 - **Much faster speech.** Speech is now made about 3 to 4 times faster than it plays. Before, it took about twice as long to make as to play.
@@ -71,15 +71,15 @@ Listening, seeing, thinking, speaking and the face video all run on your own PC,
 
 ## Hardware
 
-Designed for an NVIDIA card with **32 GB** of graphics memory (developed on an RTX 5090). It **may run on a 24 GB card using the 4-bit launchers**, but that has not been tried. Windows 10/11, about **50 GB** of free disk space. Smaller cards are not supported.
+Designed for an NVIDIA card with **32 GB** of graphics memory (developed on an RTX 5090). A **16 GB** card is loaded in 4-bit automatically, whichever file you start. That has only been tested by simulation (a 32 GB card with all but 16 GB blocked off): it fit with about 0.6 GB to spare, so close games, videos and other programs that use the graphics card. It has not been tried on a real 16 GB card. A **24 GB card may work** in 8-bit, but that has not been tried. Windows 10/11, about **50 GB** of free disk space. Cards under 16 GB are not supported.
 
-MiniCPM, the voice and the face share the card. Choose how MiniCPM is loaded by which launcher you start:
+MiniCPM, the voice and the face share the card. The app picks how MiniCPM is loaded to suit yours:
 
-| Launcher | MiniCPM | Graphics memory |
+| Graphics card | **AI Avatar Studio App** | **AI Avatar Studio App (32GB)** |
 |---|---|---|
-| **16-bit** | as downloaded | the most: little is left over, and if the card overflows into system RAM it slows to a crawl |
-| **8-bit** (the default) | compressed as it loads | about 6 GB less; answered about as well as 16-bit in our tests |
-| **4-bit** | compressed further | the least |
+| 16 or 20 GB | 4-bit | 4-bit |
+| 24 GB | 8-bit | 8-bit |
+| 32 GB | 8-bit: answered about as well as 16-bit in our tests | 16-bit: MiniCPM as downloaded. Little memory is left over, so close other programs that use the graphics card, or it slows badly |
 
 The face model is always loaded in 4-bit. Close other programs that use the graphics card.
 
@@ -99,7 +99,7 @@ It starts at 8-bit in its own window. Add `--16bit` or `--4bit`, and `--web` for
 Download this repository (**Code**, then **Download ZIP**, or `git clone`), then:
 
 1. Double-click **install.bat**.
-2. Start it with **AI Avatar Studio App (8-bit, recommended).bat** (own window) or **AI Avatar Studio Web (8-bit, recommended).bat** (browser tab). The 16-bit and 4-bit versions of each are there too.
+2. Start it with **AI Avatar Studio App.bat**. **AI Avatar Studio App (32GB).bat** is for 32 GB cards that have nothing else using them.
 
 Closing the app window (or the browser tab) stops everything; **Stop AI Avatar Studio.bat** does the same, and the window closes with it. The server runs hidden; its log is `data/_server.log`, and each model's log is in `data/tmp_render/`. **build.bat** builds `dist/AI-Avatar-Studio.exe` (it needs [uv](https://docs.astral.sh/uv/)).
 
@@ -121,7 +121,7 @@ The models' libraries clash, so there are three Python environments:
 | `ml/minicpm/` | MiniCPM service, its environment and model |
 | `ml/voice/` | Voice service and its environment |
 | `ml/realtime/` | Face video service, FFmpeg |
-| `tools/start.bat` | What the six launchers run |
+| `tools/start.bat` | What the two launchers run |
 | `data/profiles/<name>/` | One folder per avatar: `photo/`, `voice/`, `facts/`, and `cache/` (made by the app, safe to delete) |
 | `data/people/` | Who the camera knows |
 

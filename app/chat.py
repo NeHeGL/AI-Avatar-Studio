@@ -146,6 +146,9 @@ def start(canonical_name: str) -> dict:
         _d = _vd(key)
         if not (_d.is_dir() and (( _d / PINNED).exists() or _recordings(_d))):  # clips dropped into the folder count too
             return {"status": "error", "message": f"{display} has no voice recording yet, so there is nothing to clone."}
+    if not (_probe(MINICPM_URL + "/health") and _probe(VOICE_URL + "/health")):
+        warmup()
+        return {"status": "error", "message": "The models are still loading. Give them a moment and try again."}
     with _lock:
         _models()
         from app.storage import voice_dir
@@ -386,6 +389,8 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
             known = after["known"].wait(0.3 if index == 0 else None)
             more = after["more"] if known else True
             t_b = time.time()
+            if cancel.is_set():  # dropped while its voice was being made
+                return sent, b"", "", mood, False
             vid = _talk_video_url(canonical_name, wav, chain=chain, index=index, more=int(more))
             _log(f"timing: sentence ready at +{t_a - t0:.1f}s | voice {t_b - t_a:.1f}s | video {time.time() - t_b:.1f}s | {sent[:40]!r}")
             return sent, wav, vid, mood, more

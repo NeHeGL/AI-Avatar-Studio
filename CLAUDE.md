@@ -16,9 +16,9 @@ Next big goal: a live, real-time avatar (a home-PC version of Nuance Labs' Emma)
 ## Current state (2026-12-13)
 
 Engine: MiniCPM-o 4.5 (hearing, sight, replies), Qwen3-TTS through faster-qwen3-tts (ml/voice, port 8774),
-FlashHead-Lite face in 4-bit. The old Gemma/Whisper engine is removed; a 32 GB card is required.
+FlashHead-Lite face in 4-bit. The old Gemma/Whisper engine is removed; Made for 32 GB; under 22 GB start_all.py forces 4-bit (simulated 16 GB: fits, peak 15.8 GB; no real card tried). AVATAR_VRAM_GB=16 pretends.
 
-- Run: six "AI Avatar Studio App|Web (16|8|4-bit).bat" files (8-bit is named "recommended") call tools/start.bat; Stop AI Avatar Studio.bat.
+- Run: "AI Avatar Studio App.bat" (8-bit) and "AI Avatar Studio App (32GB).bat" (16-bit) call tools/start.bat; hardware.minicpm_bits lowers it on small cards. Stop AI Avatar Studio.bat.
 - Install: install.bat and the exe both use installer.py (uv, three venvs, models, FFmpeg). Each venv has a pinned requirements file.
   mediapipe is added with --no-deps (0.10.9 is gone from PyPI; newer ones ask for numpy<2).
 
