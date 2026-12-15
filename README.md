@@ -99,7 +99,7 @@ It starts at 8-bit in its own window. Add `--16bit` or `--4bit`, and `--web` for
 Download this repository (**Code**, then **Download ZIP**, or `git clone`), then:
 
 1. Double-click **install.bat**.
-2. Start it with **AI Avatar Studio App.bat**. **AI Avatar Studio App (32GB).bat** is for 32 GB cards that have nothing else using them.
+2. Start it with **AI Avatar Studio App.bat** (own window) or **AI Avatar Studio Web.bat** (browser tab). The **(32GB)** version of each is for 32 GB cards that have nothing else using them.
 
 Closing the app window (or the browser tab) stops everything; **Stop AI Avatar Studio.bat** does the same, and the window closes with it. The server runs hidden; its log is `data/_server.log`, and each model's log is in `data/tmp_render/`. **build.bat** builds `dist/AI-Avatar-Studio.exe` (it needs [uv](https://docs.astral.sh/uv/)).
 
@@ -121,7 +121,7 @@ The models' libraries clash, so there are three Python environments:
 | `ml/minicpm/` | MiniCPM service, its environment and model |
 | `ml/voice/` | Voice service and its environment |
 | `ml/realtime/` | Face video service, FFmpeg |
-| `tools/start.bat` | What the two launchers run |
+| `tools/start.bat` | What the four launchers run |
 | `data/profiles/<name>/` | One folder per avatar: `photo/`, `voice/`, `facts/`, and `cache/` (made by the app, safe to delete) |
 | `data/people/` | Who the camera knows |
 
