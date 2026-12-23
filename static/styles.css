@@ -1420,3 +1420,8 @@ body .subtitle:empty { display: none; }
 .avatar-stage .stage-right .btn-row.chat-buttons{padding-left:0;padding-right:0}
 .chat-buttons .dev-btns{flex:0 0 auto;flex-wrap:nowrap}
 .chat-buttons #back-profile{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:.35rem}
+/* the switches and Back never overlap: when the column is narrow, Back drops to its own line */
+.btn-row.chat-buttons,.avatar-stage .stage-right .btn-row.chat-buttons{flex-wrap:wrap}
+.chat-buttons .dev-btns{flex:1 1 auto}
+.chat-buttons .dev-btns .dev-btn{flex:1 1 0;min-width:7rem}
+.chat-buttons #back-profile{flex:1 1 12rem;min-width:12rem;white-space:nowrap}
