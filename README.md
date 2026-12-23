@@ -20,7 +20,7 @@ I made this because I wanted to bring people back from the dead, even just for a
 - **Replies start sooner.** It starts speaking at the first comma, and the face plays while it is still being rendered. On an RTX 5090 the first sound usually comes 2.5 to 5 seconds after your words appear.
 - **Smoother face.** Each sentence carries on from where the last one ended, and the head is eased back to rest more slowly when it has moved far.
 - **Ignores noise.** Typing, rain and knocks are no longer turned into words.
-- **Mic and Camera buttons** on the chat screen.
+- **Mic and Camera buttons** on the chat screen (v2.0.5: they and Back no longer overlap when the window is narrow).
 - **A demo to try.** Franklin D. Roosevelt, an AI imitation made from public-domain material, is there on a first start.
 - **Remembers people.** It recognises faces, greets people by name, and corrects what it learned when you correct it.
 - **More natural talk.** Fewer questions back at you and less repeating itself.
