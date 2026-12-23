@@ -453,7 +453,7 @@ export function createVoiceChat(o) {
     // one waits a little longer for you to breathe. Words that stopped changing also end it, so a hum or a fan that never goes quiet
     // cannot keep the turn open.
     const spoken = speechMs - quietMs;
-    const endQuiet = spoken < 3500 ? 1000 : spoken < 8000 ? 1300 : 1600;
+    const endQuiet = spoken < 3500 ? 700 : spoken < 8000 ? 1000 : 1300; // was 1000/1300/1600; saying more while it thinks drops the reply and answers it all, so a short wait costs little
     const wordsDone = liveWords >= 1 && spoken > 1500 && performance.now() - lastWordsAt > 1800;
     // Your mouth staying still a good while ends it too, so a television that never goes quiet cannot keep the turn open. The wait is long
     // on purpose: some words ("blue") barely move the mouth, and the camera can miss them.

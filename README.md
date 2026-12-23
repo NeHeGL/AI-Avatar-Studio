@@ -25,6 +25,8 @@ I made this because I wanted to bring people back from the dead, even just for a
 - **Remembers people.** It recognises faces, greets people by name, and corrects what it learned when you correct it.
 - **More natural talk.** Fewer questions back at you and less repeating itself.
 - **Cleaner shutdown.** Closing the window stops everything.
+- **Answers a little sooner (v2.0.7).** It now waits about 0.7 to 1.3 seconds of quiet before it takes your words as finished, instead of 1 to 1.6. If you keep talking, it drops its reply and answers everything together.
+- **Steadier starts (v2.0.7).** The face model's one-time compile is saved in the project's data folder, so a clean-up of the Temp folder no longer makes the next start take minutes.
 
 ## What it does
 

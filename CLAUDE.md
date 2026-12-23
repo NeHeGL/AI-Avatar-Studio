@@ -45,7 +45,8 @@ The first sentence is released clause by clause (AVATAR_OPENING, 32 characters);
 Still open: pauses of up to 3 s near the start of long answers; the small model dodges or answers oddly at times.
 Demo: demo/franklin_d_roosevelt (public domain, the only person ever published; data/ is never committed), copied in on a first start with
 nobody there (app/storage.py add_demo).
-Chat screen: Mic and Camera on/off buttons, default devices only.
+Chat screen: Mic and Camera on/off buttons, default devices only. End-of-speech wait 700/1000/1300 ms (static/voice-chat.js); the face compile cache is data/cache (start_all.py).
+Tried and rejected (2026-12-23): pausing MiniCPM while the voice makes a chunk made first sound 15 s late and gaps longer; the voice is slow by itself (retakes: 'high or low', up to 8 tries on short lines).
 
 Voices: the clip picked on the Voice screen (voice/selected.txt) is used alone; with none picked, voice/reference.wav as it is, else every recording.
 People: app/people.py recognises faces (OpenCV, CPU); data/people/<name>_<id>.json. Notes about an unrecognised person are not saved.

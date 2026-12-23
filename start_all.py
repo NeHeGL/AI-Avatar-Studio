@@ -26,6 +26,10 @@ os.chdir(ROOT)
 # Logs are UTF-8. Left alone, Windows writes them in its old character set, and printing what was heard or said then fails on any
 # letter outside it (another language, an emoji), which loses the reply.
 os.environ["PYTHONIOENCODING"] = "utf-8:replace"  # for the services started below
+# The face model is compiled once (minutes the first time, seconds after). Keep that work in the project, not in the system Temp folder,
+# which clean-up tools empty; an emptied cache means another multi-minute start.
+for _var, _sub in (("TORCHINDUCTOR_CACHE_DIR", "inductor"), ("TRITON_CACHE_DIR", "triton")):
+    os.environ.setdefault(_var, str(ROOT / "data" / "cache" / _sub))
 for stream in (sys.stdout, sys.stderr):
     if stream is not None:
         stream.reconfigure(encoding="utf-8", errors="replace")

@@ -1,4 +1,4 @@
-import { createVoiceChat } from "/static/voice-chat.js?v=76";
+import { createVoiceChat } from "/static/voice-chat.js?v=77";
 import { loadAvatarFace } from "/static/avatar-face.js?v=49";
 
 /**
