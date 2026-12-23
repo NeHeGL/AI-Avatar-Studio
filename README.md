@@ -26,6 +26,7 @@ I made this because I wanted to bring people back from the dead, even just for a
 - **More natural talk.** Fewer questions back at you and less repeating itself.
 - **Cleaner shutdown.** Closing the window stops everything.
 - **Answers a little sooner (v2.0.7).** It now waits about 0.7 to 1.3 seconds of quiet before it takes your words as finished, instead of 1 to 1.6. If you keep talking, it drops its reply and answers everything together.
+- **Answers your question first (v2.0.8).** With the camera on, it could ignore what you asked and only comment on the room or your clothes, or even repeat your words back. It now answers first and treats the picture as a short aside; the picture shows you, never the avatar.
 - **Steadier starts (v2.0.7).** The face model's one-time compile is saved in the project's data folder, so a clean-up of the Temp folder no longer makes the next start take minutes.
 
 ## What it does

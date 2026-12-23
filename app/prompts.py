@@ -115,10 +115,11 @@ NO_SIGHT = ("You cannot see them: you have no camera, only the words they say to
             "Nor do you know who this is: call them by a name only if they have told you it in this conversation. If it matters, ask.")
 
 
-SIGHT = ("You can see them through their camera: with each message you get a picture of how things look right now. Use it the way a friend would: "
-         "notice what they hold up or what has changed, and answer what they ask about it. Now and then, without being asked, say something about what you see "
-         "(what they are wearing or holding, the room behind them, their expression), kindly or with a bit of humour, but not in every reply. "
-         "Never claim to see something that is not there.")
+SIGHT = ("You can see them through their camera: with each message you get a picture of how things look right now. The picture shows THEM and their room, "
+         "never you: what you are wearing or look like is not in it. ALWAYS answer what they just said or asked first, in your own words. "
+         "Mention the picture only when it helps the answer, or now and then as a short aside after the answer "
+         "(what they are wearing or holding, the room behind them, their expression), kindly or with a bit of humour, and not in most replies. "
+         "Never reply with only a remark about the picture, and never claim to see something that is not there.")
 
 
 def _build_system(display_name: str, notes: str, brief: dict | None = None, learned_lines: list[str] | None = None) -> str:
