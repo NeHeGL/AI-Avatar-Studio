@@ -357,11 +357,22 @@ async function finishDeleteProfile() {
 async function openLearnedEditor() {
   const got = await api("/api/learned/get", { canonical_name: state.canonicalName });
   const name = state.profile?.display_name || state.canonicalName;
+  const people = got.people || [];
+  const forget = new Set();
   root.innerHTML = `
     <section class="step-card step-card--center step-card--facts">
       <h2 class="step-title">AI Learned</h2>
-      <p class="muted facts-blurb">These are things ${escapeHtml(name)} picked up on its own while talking with you, such as a birthday you told it or something you like. It uses them in conversation, but what you wrote under Facts always wins if the two disagree. Fix or delete anything that is wrong: one fact per line.</p>
-      <textarea id="learned-text" class="facts-text" rows="12" placeholder="Nothing yet. As you talk, the AI will write the things it learns here.">${escapeHtml((got.lines || []).join("\n"))}</textarea>
+      <p class="muted facts-blurb">What has been noted while talking. Fix or delete anything that is wrong: one fact per line.</p>
+      <h3 class="learned-head">About the people who talk to it</h3>
+      <p class="muted facts-blurb">Every avatar shares these.</p>
+      ${people.map((p, i) => `
+        <div class="learned-person">
+          <div class="learned-row"><strong>${escapeHtml(p.name)}</strong><button type="button" class="btn-ghost learned-forget" data-i="${i}">Forget this person</button></div>
+          <textarea class="facts-text learned-notes" data-i="${i}" rows="8" placeholder="No notes yet.">${escapeHtml(p.notes.join("\n"))}</textarea>
+        </div>`).join("") || `<p class="muted facts-blurb">Nobody yet. Tell an avatar your name and it starts a record.</p>`}
+      <h3 class="learned-head">About ${escapeHtml(name)}</h3>
+      <p class="muted facts-blurb">What it has been told about itself. What you wrote under Facts wins if the two disagree.</p>
+      <textarea id="learned-text" class="facts-text" rows="6" placeholder="Nothing yet.">${escapeHtml((got.lines || []).join("\n"))}</textarea>
       <div class="step-actions step-actions--row">
         <button type="button" class="btn-ghost" id="learned-cancel">Cancel</button>
         <button type="button" class="btn-primary" id="learned-save">Save</button>
@@ -375,8 +386,23 @@ async function openLearnedEditor() {
       resolve(v);
     };
     document.getElementById("learned-cancel").onclick = () => finish(false);
+    // forgetting is only marked here: Save does it, Cancel leaves everything as it was
+    root.querySelectorAll(".learned-forget").forEach((b) => {
+      b.onclick = () => {
+        const i = Number(b.dataset.i);
+        const drop = !forget.has(people[i].id);
+        forget[drop ? "add" : "delete"](people[i].id);
+        b.textContent = drop ? "Keep (will be forgotten on Save)" : "Forget this person";
+        root.querySelector(`.learned-notes[data-i="${i}"]`).disabled = drop;
+      };
+    });
     document.getElementById("learned-save").onclick = async () => {
-      const r = await api("/api/learned/save", { canonical_name: state.canonicalName, text: document.getElementById("learned-text").value });
+      const edited = {};
+      root.querySelectorAll(".learned-notes").forEach((t) => {
+        const p = people[Number(t.dataset.i)];
+        if (t.value !== p.notes.join("\n") && !forget.has(p.id)) edited[p.id] = t.value;
+      });
+      const r = await api("/api/learned/save", { canonical_name: state.canonicalName, text: document.getElementById("learned-text").value, people: edited, forget: [...forget] });
       if (state.profile?.sections) state.profile.sections.learned = { count: r.count };
       finish(true);
     };
@@ -443,7 +469,7 @@ async function renderAvatar(result, afterUpdate = false) {
   const mode = result?.avatar_mode || (profile?.avatar_ready ? "live" : "placeholder");
   root.innerHTML = `<section class="card avatar-stage" id="avatar-stage"></section>`;
   const stage = document.getElementById("avatar-stage");
-  const { mountAvatarPlayer } = await import("/static/avatar-player.js?v=194");
+  const { mountAvatarPlayer } = await import("/static/avatar-player.js?v=200");
   avatarTeardown = mountAvatarPlayer(stage, profile || {}, {
     onBackProfile: () => {
       avatarTeardown?.();

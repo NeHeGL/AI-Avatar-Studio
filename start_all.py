@@ -141,9 +141,10 @@ def _watch() -> None:
             if p.poll() is not None:
                 now = time.time()
                 history[name] = [t for t in history[name] if now - t < 600]
-                if len(history[name]) >= 6:
-                    continue
-                history[name].append(now)
+                if p.returncode != 3:  # 3: it was asked to restart (the Max button), which is not a fault
+                    if len(history[name]) >= 6:
+                        continue
+                    history[name].append(now)
                 print(f"[{name}] stopped (exit {p.returncode}); restarting")
                 _procs[name] = _start(name, exe, script, log, needs)
 

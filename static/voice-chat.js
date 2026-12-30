@@ -90,6 +90,8 @@ export function createVoiceChat(o) {
   let voiceOut = false;
   let openLine = ""; // your unanswered line
   let lineShown = false; // it has a row in the conversation already: more words replace that row
+  let sentLine = ""; // the last line of yours that was sent to be answered
+  let redo = false; // "no, I said ...": the server is to forget the line this one puts right
   let muted = false;
   let stopped = false;
   let resumeAt = 0;
@@ -138,7 +140,15 @@ export function createVoiceChat(o) {
   function addWords(text) {
     nudges = 0;
     lastActive = performance.now();
-    openLine = openLine ? `${openLine} ${text}` : text;
+    // "no, I said ..." puts your last line right instead of adding to it
+    const fix = /^\W*no\b\W*i\s+said\b\W*(\S[\s\S]*)$/i.exec(text);
+    if (fix) {
+      if (!openLine || (sentLine && openLine.startsWith(sentLine))) redo = true; // the wrong words have already gone to the server
+      lineShown = lineShown || !openLine;
+      openLine = fix[1];
+    } else {
+      openLine = openLine ? `${openLine} ${text}` : text;
+    }
     o.onLine("you", openLine, lineShown);
     lineShown = true;
     // What it has not said yet is out of date (a sentence being said finishes). But never twice in a row without it saying anything:
@@ -162,7 +172,11 @@ export function createVoiceChat(o) {
     if (stopped || busy || introPending || !openLine) return;
     const played = skipped ? playedInTurn : null; // the server keeps only what you really heard of a dropped reply (none: it said nothing)
     turnLine = openLine;
-    void runTurn(played === null ? { text: openLine } : { text: openLine, played });
+    sentLine = openLine;
+    const body = played === null ? { text: openLine } : { text: openLine, played };
+    if (redo) body.redo = true;
+    redo = false;
+    void runTurn(body);
   }
 
   async function post(body, onEvent) {

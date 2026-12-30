@@ -248,6 +248,23 @@ def add_demo() -> None:
     done.write_text("", encoding="utf-8")
 
 
+_READMES = {
+    "profiles": "# Avatar profiles\n\nWho you can talk to. Each folder is one avatar: its facts, voice, photo and face clips.\n\n"
+                "What an avatar is told about itself lives here. What it learns about you is in ../people.\nFranklin D. Roosevelt is the demo avatar, with notes about his own life (copied from demo/ on a first start).\n",
+    "people": "# People\n\nWho the avatars have been talking to. Each file is one person: their name, their face and voice signatures (numbers, not "
+              "pictures or recordings)\nand the notes taken about them. Every avatar shares these.\n\nDelete a file and that person is forgotten.\n",
+}
+
+
+def add_readmes() -> None:
+    """A note in each data folder saying what it holds. One that is already there is left as it is."""
+    for folder, text in _READMES.items():
+        path = DATA_ROOT / folder / "README.md"
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+
+
 def purge_unsaved_user_files() -> None:
     """Turn mistaken early saves (a profile.json not marked saved) into drafts."""
     for path in _saved_files():

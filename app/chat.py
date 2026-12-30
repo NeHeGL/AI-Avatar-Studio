@@ -21,7 +21,9 @@ import numpy as np
 
 from app import people as _people
 from app.llm import LLM_MODE, MINICPM_URL, _llm_drop, _llm_stream, _log
-from app.memory import _answer_guess, _compose_prompt, _look, _schedule_learning, _stop_notes
+from app import hardware
+from app import voiceprint as _voiceprint
+from app.memory import _answer_guess, _compose_prompt, _listen, _look, _schedule_learning, _stop_notes
 from app.prompts import GREETING_NUDGE, _intro_marker, _introduced_this_run, _nudge_prompt, _persona_brief
 from app.pronounce import _entered_text, _fix_names, _gather_pronunciations
 from app.speech_text import _TAG, _clean, _is_echo, _is_phantom, _sentences, _split_mood, tidy_stream
@@ -72,6 +74,39 @@ def warmup() -> dict:
     return ready()
 
 
+def mode() -> dict:
+    """Whether the chat brain is in Max Quality, and whether this graphics card has a bigger step than normal to offer."""
+    top, normal = hardware.minicpm_bits("16"), hardware.minicpm_bits("8")
+    bits = os.environ.get("AVATAR_MINICPM_BITS") or normal
+    return {"available": top != normal, "max": top != normal and bits == top, "bits": int(bits), "ready": _warm["brain"]}
+
+
+def set_max(on: bool) -> dict:
+    """Load the chat brain again, bigger or smaller. Only that one model restarts: the app, the chat and the other models carry on."""
+    want, had = hardware.minicpm_bits("16" if on else "8"), os.environ.get("AVATAR_MINICPM_BITS")
+    if want == (had or hardware.minicpm_bits("8")):
+        return mode()
+    os.environ["AVATAR_MINICPM_BITS"] = want  # start_all.py, which this app runs inside, hands it to the new one
+    try:
+        req = urllib.request.Request(MINICPM_URL + "/quit", data=b"{}", headers={"Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=10).close()
+    except Exception as exc:
+        _log("could not restart the chat brain:", exc)
+        if had is None:
+            os.environ.pop("AVATAR_MINICPM_BITS")
+        else:
+            os.environ["AVATAR_MINICPM_BITS"] = had
+        return mode()
+    _warm["brain"] = False
+
+    def again():
+        time.sleep(3.0)  # the old one is still answering for a moment
+        _warm_brain()
+
+    threading.Thread(target=again, daemon=True).start()
+    return mode()
+
+
 def ready() -> dict:
     """What is ready to talk: each of brain / speech / voice / video is 'ok' or 'wait' (or how the installer is getting on)."""
     try:
@@ -109,8 +144,23 @@ class Session:
         self.face: list[float] | None = None  # the face signature of somebody not yet known, until they say their name
         self.guess: str | None = None  # an unsure match, to be asked about ("Are you ...?")
         self.asked = False
+        self.seen: list[float] | None = None  # the latest face signature, known or not
+        self.misses = 0  # looks in a row that did not match anybody well enough
+        self.told = False  # `person` is known because they said their name with no face to go by
+        self.asked_name = False  # with no camera, it has been told to ask who this is
+        self.held: list[str] = []  # facts said by somebody who has not given a name yet
+        self.voice_now: list[float] | None = None  # voice signature of what was just heard
+        self.unheard: list[list[float]] = []  # voice signatures of somebody not yet named
+        self.voice_misses = 0  # things said in a row in a voice unlike the person's
+        self.doubt = False  # this was not said in the person's voice: no notes are taken from it
+        self.by_voice = False  # `guess` came from how they sound
+        self.claim: str | None = None  # id of the person they say they are, until their voice has been heard
+        self.dispute: str | None = None  # they gave a name but sound nothing like it, and have been asked about it
+        self.trusted = False  # they say the odd voice is really theirs: taken at their word for this chat
+        self.line = ""  # words to say as they are, in place of the model's reply
         self.greeted: set[str] = set()  # who has been greeted by name in this chat
         _people.prepare()
+        _voiceprint.prepare()
         entered = notes
         try:
             from app.storage import get_working_profile
@@ -287,7 +337,10 @@ def hear_now(canonical_name: str, audio_b64: str) -> dict:
         text = ears({"raw": x, "sampling_rate": SR_IN}, chunk_length_s=28, generate_kwargs={"language": "en", "task": "transcribe"})["text"].strip()
     _log(f"heard {text!r} in {time.time() - t0:.2f}s")
     reason = _not_words(sess, text, x)
-    return {"ignored": reason} if reason else {"text": text}
+    if reason:
+        return {"ignored": reason}
+    sess.voice_now = _voiceprint.signature(x, SR_IN)
+    return {"text": text}
 
 
 AGAIN = "\n\nYou were about to repeat something you have already said. Answer what was just said, in new words."
@@ -295,7 +348,7 @@ MAX_SAID = 4000  # characters of one message
 
 
 def turn_stream(canonical_name: str, text: str | None, token: str | None = None, nudge: int | None = None,
-                cancel: "threading.Event | None" = None, played: int | None = None, image: str | None = None):
+                cancel: "threading.Event | None" = None, played: int | None = None, image: str | None = None, redo: bool = False):
     """One reply. Replies of a conversation run strictly one after another: a new one waits until the one it replaces has finished
     putting what it said into the history (a fraction of a second once it is stopped), so the two never edit the history at once."""
     if token != _owner["token"]:
@@ -314,7 +367,9 @@ def turn_stream(canonical_name: str, text: str | None, token: str | None = None,
         sess.image = image
         text = text[:MAX_SAID] if text else text  # a pasted book would hold up the model for minutes
         _look(sess, image)
-        yield from _turn(sess, canonical_name, text, nudge, cancel, played)
+        if text and not nudge:
+            _listen(sess, text)
+        yield from _turn(sess, canonical_name, text, nudge, cancel, played, redo)
     finally:
         if got:
             sess.turn_lock.release()
@@ -329,7 +384,17 @@ def _stopped(sess, said: list[str]) -> None:
     _log(f"reply stopped after {len(said)} chunk(s)")
 
 
-def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel: "threading.Event | None", played: int | None):
+def _forget_last_line(sess) -> None:
+    """The person says their last line was heard wrong: take it out, with the reply to it, and take no notes from it."""
+    said = [i for i, m in enumerate(sess.history) if m["role"] == "user" and not m["content"].startswith("(")]
+    if not said:
+        return
+    wrong = sess.history[said[-1]]["content"]
+    del sess.history[said[-1]:]
+    sess.learn_pending[:] = [x for x in sess.learn_pending if x[1] != wrong[:600]]
+
+
+def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel: "threading.Event | None", played: int | None, redo: bool = False):
     last = sess.history[-1] if sess.history else None
     if sess.cut_said and played is not None and last and last["role"] == "assistant" and last["content"] == " ".join(sess.cut_said):
         # the last reply was stopped early and the page played only `played` of the sentences it had been handed: keep just those, so the
@@ -339,6 +404,8 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
         else:
             sess.history.pop()
     sess.cut_said = []
+    if redo:
+        _forget_last_line(sess)
     sess.busy = True
     _stop_notes()
     prev_avatar = ""  # what it had just said before this turn, so a short answer ("June fifth") can be understood
@@ -369,6 +436,13 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
             sess.history.append({"role": "user", "content": text})
             llm_history = sess.history
         query = f"{text or ''} {prev_avatar}" if text else " ".join(m["content"] for m in sess.history[-2:] if m["role"] == "user")
+        # with no camera the chat opens by asking who is there, in these words (the model is not asked to write it)
+        hello = ""
+        if nudge == GREETING_NUDGE and not getattr(sess, "image", None) and not sess.person:
+            hello = f"[happy] Hi, I'm {sess.name}. [interested] Who am I talking to today?"
+            sess.asked_name = True
+        elif text and not nudge and getattr(sess, "line", ""):
+            hello, sess.line = sess.line, ""
         system, llm_history = _compose_prompt(sess, canonical_name, query, llm_history)
         t0 = time.time()
         # Overlap the work: the language model keeps writing while earlier sentences get their voice and video.
@@ -404,8 +478,9 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
                     # people who run short phrases together ("flow") keep longer chunks, so their phrases are not cut apart
                     sizes = dict(first_min=30, first_max=60, later_min=50, later_max=110) if (getattr(sess, "voice_profile", None) or {}).get("flow") else {}
                     for attempt in (0, 1):  # a reply that only repeats earlier ones is not said: it is asked for once more
-                        written = _llm_stream(system + (AGAIN if attempt else ""), llm_history, temperature=1.0 if attempt else None,
-                                              image=getattr(sess, "image", None), rid=chain)
+                        written = (w for w in [hello]) if hello else _llm_stream(
+                            system + (AGAIN if attempt else ""), llm_history, temperature=1.0 if attempt else None,
+                            image=getattr(sess, "image", None), rid=chain)
                         known = _people.get(sess.person)
                         tidied = tidy_stream(written, [m["content"] for m in llm_history if m["role"] == "assistant"],
                                              bool(nudge) or getattr(sess, "may_ask", True), known["name"] if known and nudge != GREETING_NUDGE else "", keep_repeats=bool(attempt))
@@ -468,7 +543,7 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
             sess.history.append({"role": "user", "content": "(the person has just opened the chat)" if nudge == GREETING_NUDGE else "(neither of you said anything for a while)"})
         sess.history.append({"role": "assistant", "content": " ".join(said)})  # tagged
         sess.cut_said = list(said)  # the page may still drop sentences it has not played (see `played`)
-        if text and not nudge:
+        if text and not nudge and not getattr(sess, "doubt", False):
             _schedule_learning(sess, prev_avatar, text)
         yield _ev(type="done")
     except GeneratorExit:
@@ -476,7 +551,7 @@ def _turn(sess, canonical_name: str, text: str | None, nudge: int | None, cancel
         # history, so the next answer knows where the conversation got to.
         cancel.set()
         _stopped(sess, said)
-        if text and not nudge:
+        if text and not nudge and not getattr(sess, "doubt", False):
             _schedule_learning(sess, prev_avatar, text)
         raise
     except Exception as exc:  # surface to the page instead of a silent hang

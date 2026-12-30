@@ -50,3 +50,8 @@ Tried and rejected (2026-12-23): pausing MiniCPM while the voice makes a chunk m
 
 Voices: the clip picked on the Voice screen (voice/selected.txt) is used alone; with none picked, voice/reference.wav as it is, else every recording.
 People: app/people.py recognises faces (OpenCV, CPU); data/people/<name>_<id>.json. Notes about an unrecognised person are not saved.
+
+Who is talking (2026-12-30): face (app/people.py) and voice (app/voiceprint.py, CPU); notes about a person are shared by all avatars in
+data/people, learned.txt holds only facts about that avatar. Chat screen has a Max button (restarts only MiniCPM; exit code 3).
+Not yet tried with real microphone or a second person: voice recognition, "are you a different {name}?", "no, I said ...".
+Next: compare Gemma 4 26B (4-bit) with MiniCPM for conversation; MiniCPM stays for 16 GB. Restore point: tag backup-before-gemma.

@@ -19,8 +19,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app import capture, chat, learned, walkthrough
+from app import people
 from app.storage import list_saved_names
-from app.storage import DATA_ROOT, add_demo, migrate_legacy_layout, profile_dir, purge_unsaved_user_files
+from app.storage import DATA_ROOT, add_demo, add_readmes, migrate_legacy_layout, profile_dir, purge_unsaved_user_files
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
@@ -144,6 +145,7 @@ def startup() -> None:
     add_demo()
     migrate_legacy_layout()
     purge_unsaved_user_files()
+    add_readmes()
     chat.warmup()  # get the models ready now, so they are ready by the time a person is picked
     if _launch_browser and _launch_url:
 
@@ -319,18 +321,24 @@ class LearnedGetBody(BaseModel):
 class LearnedSaveBody(BaseModel):
     canonical_name: str
     text: str = ""
+    people: dict[str, str] = {}  # id of a person -> their notes as edited, only those that changed
+    forget: list[str] = []  # ids of people to delete altogether
 
 
 @app.post("/api/learned/get")
 def api_learned_get(body: LearnedGetBody) -> dict:
     """What the avatar has noted on its own (data/profiles/<name>/facts/learned.txt), for the person to read."""
-    return {"lines": learned.read(body.canonical_name)}
+    return {"lines": learned.read(body.canonical_name), "people": people.listing()}
 
 
 @app.post("/api/learned/save")
 def api_learned_save(body: LearnedSaveBody) -> dict:
     """The person edited what it learned: one fact per line."""
     lines = learned.write(body.canonical_name, body.text.splitlines())
+    for pid, text in body.people.items():
+        people.set_notes(pid, text.splitlines())
+    for pid in body.forget:
+        people.forget(pid)
     return {"lines": lines, "count": len(lines)}
 
 
@@ -417,6 +425,7 @@ class ChatTurnBody(BaseModel):
     canonical_name: str
     text: str | None = None  # your words (heard first by /api/chat/hear, or typed)
     token: str | None = None
+    redo: bool = False  # "no, I said ...": this line takes the place of the one before
     nudge: int | None = None  # 1..4: the model speaks up because the room went quiet
     played: int | None = None  # the previous reply was dropped: how many of its sentences the page really played (0: none)
     image: str | None = Field(None, max_length=2_000_000)  # a webcam still (data URL), used only by a model that can see
@@ -438,6 +447,20 @@ def api_photoreal_prepare(body: PrepareBody) -> dict:
 def api_chat_warmup() -> dict:
     """Begin getting the models ready in the background; returns what is ready so far."""
     return chat.warmup()
+
+
+class ModeBody(BaseModel):
+    max: bool
+
+
+@app.get("/api/chat/mode")
+def api_chat_mode() -> dict:
+    return chat.mode()
+
+
+@app.post("/api/chat/mode")
+def api_chat_set_mode(body: ModeBody) -> dict:
+    return chat.set_max(body.max)
 
 
 @app.get("/api/hardware")
@@ -498,7 +521,7 @@ async def api_chat_turn(body: ChatTurnBody, request: Request) -> StreamingRespon
     from starlette.concurrency import iterate_in_threadpool
 
     cancel = threading.Event()
-    gen = chat.turn_stream(body.canonical_name, body.text, body.token, body.nudge, cancel, body.played, body.image)
+    gen = chat.turn_stream(body.canonical_name, body.text, body.token, body.nudge, cancel, body.played, body.image, body.redo)
 
     class Reply(StreamingResponse):
         async def __call__(self, scope, receive, send) -> None:

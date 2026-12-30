@@ -1,6 +1,6 @@
-"""Who is in front of the camera. Everyone who has said their name gets an id, a face signature and their own notes:
-data/people/<name>_<id>.json = {"id", "name", "faces": [[128 numbers], ...], "notes": ["..."]}. No pictures are kept, and nothing is stored for a face
-that never gave a name. Deleting a file makes the avatar forget that person. Faces are found (YuNet) and compared (SFace) with OpenCV on the
+"""Who is talking: known by face, by voice, or by the name they give. Everyone who has said their name gets an id, a face signature and their own notes:
+data/people/<name>_<id>.json = {"id", "name", "faces": [[128 numbers], ...], "voices": [[256 numbers], ...], "notes": ["..."]}. No pictures or
+recordings are kept, and nothing is stored for anybody who never gave a name. Voice signatures come from voiceprint.py. Deleting a file makes the avatar forget that person. Faces are found (YuNet) and compared (SFace) with OpenCV on the
 processor, so this takes no graphics memory.
 """
 from __future__ import annotations
@@ -17,6 +17,11 @@ from app.storage import DATA_ROOT
 SAME = 0.40  # cosine likeness at or above this is the same person (OpenCV's own figure is 0.363; a little stricter here)
 OTHER = 0.25  # below this it is clearly somebody else; in between, a bad angle of whoever was there is not treated as a stranger
 MAX_FACES = 6
+# voices, measured on 19 speakers with 1.5 s of speech or more: the same voice is typically 0.6 alike, two different ones seldom above 0.31
+VOICE_SURE = 0.50  # this is them
+VOICE_ASK = 0.35  # sounds like them: worth asking
+VOICE_OTHER = 0.25  # clearly somebody else
+MAX_VOICES = 8
 _ZOO = "https://github.com/opencv/opencv_zoo/raw/main/models/"
 _MODELS = {"yunet.onnx": "face_detection_yunet/face_detection_yunet_2023mar.onnx",
            "sface.onnx": "face_recognition_sface/face_recognition_sface_2021dec.onnx"}
@@ -136,25 +141,89 @@ def identify(sig: list[float]) -> str | None:
     return pid
 
 
+def voice_like(p: dict, sig: list[float]) -> float | None:
+    """How alike this voice is to the person's, or None when their voice has not been heard before."""
+    return max((sum(a * b for a, b in zip(v, sig)) for v in p.get("voices") or []), default=None)
+
+
+def match_voice(sig: list[float]) -> tuple[str | None, float]:
+    """(id of the most alike known voice, likeness)."""
+    scored = [(voice_like(p, sig), p["id"]) for p in _all()]
+    best = max((s for s in scored if s[0] is not None), default=None)
+    return (best[1], best[0]) if best else (None, 0.0)
+
+
+def add_voice(pid: str, sig: list[float], confirmed: bool = False) -> None:
+    """Remember how this person sounds. A voice unlike the one on record is left out, unless they have confirmed who they are."""
+    with _lock:
+        p = get(pid)
+        if p is None:
+            return
+        like = voice_like(p, sig)
+        if like is not None and (like < VOICE_ASK and not confirmed or like > 0.8):  # somebody else, or nothing new to learn from it
+            return
+        p["voices"] = ((p.get("voices") or []) + [sig])[-MAX_VOICES:]
+        _save(p)
+
+
+def claimed(said: str) -> str | None:
+    """The id of somebody on record, voice and all, whose name these words give as the speaker's own ("I'm Sam", or just "Sam")."""
+    for p in _all():
+        if p.get("voices"):
+            n = re.escape(p["name"].split()[0])
+            if re.search(rf"\b(i'?m|i am|my name is|my name's|it'?s|this is|call me)\s+{n}\b|^\W*(hi|hey|hello)?\W*{n}(\s+here)?\W*$", said, re.I):
+                return p["id"]
+    return None
+
+
+def another(name: str, sig: list[float] | None) -> str:
+    """A second person with a name already on record gets a record of their own. Returns the id."""
+    with _lock:
+        p = {"id": uuid.uuid4().hex[:12], "name": name, "faces": [sig] if sig is not None else [], "notes": []}
+        _save(p)
+    return p["id"]
+
+
 def named(name: str, sig: list[float] | None, pid: str | None) -> str | None:
-    """The person in front of the camera said their name. `pid`: who they were recognised as (then this corrects the name). Otherwise the
-    face joins the record of that name, or a new record. Returns the id, or None when there is no face to tie the name to."""
+    """The person said their name. `pid`: who they were recognised as (then this corrects the name). Otherwise the face, when the camera
+    has one, joins the record of that name, or a new record. Returns the id."""
     name = " ".join(name.split())[:60]
     if not name:
         return pid
     with _lock:
         p = get(pid)
         if p is None:
-            if sig is None:
-                return None
             p = next((q for q in _all() if q["name"].lower() == name.lower()), None) or {"id": uuid.uuid4().hex[:12], "faces": [], "notes": []}
-            p["faces"] = (p["faces"] + [sig])[-MAX_FACES:]
+            if sig is not None:
+                p["faces"] = (p["faces"] + [sig])[-MAX_FACES:]
         old = p.get("name")
         if old and old != name:
             p["notes"] = [re.sub(rf"\b{re.escape(old)}\b", lambda _: name, n) for n in p["notes"]]
         p["name"] = name
         _save(p)
     return p["id"]
+
+
+def listing() -> list[dict]:
+    """Everybody on record with the notes about them, for the person to read and put right."""
+    return [{"id": p["id"], "name": p["name"], "notes": p["notes"]} for p in sorted(_all(), key=lambda p: p["name"].lower())]
+
+
+def set_notes(pid: str, lines: list[str]) -> None:
+    """The person edited their notes: one fact per line, blank lines and exact repeats dropped."""
+    with _lock:
+        p = get(pid)
+        if p is not None:
+            p["notes"] = list(dict.fromkeys(" ".join(l.split())[:200] for l in lines if l.strip()))[-500:]
+            _save(p)
+
+
+def forget(pid: str) -> None:
+    """Delete everything about this person: notes, face and voice signatures."""
+    with _lock:
+        if get(pid) is not None:
+            for f in _files(pid):
+                f.unlink(missing_ok=True)
 
 
 def change_notes(pid: str, remove: list[str], add: list[str]) -> list[str]:

@@ -130,7 +130,7 @@ def extract(ask, display: str, facts: str, learned: list[str], dialogue: list[tu
         '"who are you?"). Otherwise "".\n'
         f'- "add": at most {MAX_NEW_PER_TURN} short sentences with lasting facts the PERSON stated: family, friends, pets, job, where they live, '
         f'birthday, history, real likes and dislikes. Start each with who it is about: "{subject}" for the person, "{display}" when they tell '
-        "you about the life of the avatar. One fact per sentence, so two pets are two sentences. NEVER note: what they are doing or holding right now, moods, plans for today, requests to the "
+        "you about the life of the avatar. When the person says \"you\" or \"your\", they mean the avatar. One fact per sentence, so two pets are two sentences. NEVER note: what they are doing or holding right now, moods, plans for today, requests to the "
         "avatar, jokes, games, small talk, questions, news or facts about other famous people, or anything already known or noted. "
         "Most messages hold nothing worth keeping: then [].\n"
         '- "remove": numbers of the notes that are now wrong because the person corrected or updated them (a name heard wrong and then spelled '
@@ -138,6 +138,7 @@ def extract(ask, display: str, facts: str, learned: list[str], dialogue: list[tu
         "- Never add anything that CONTRADICTS what the avatar knows."
     )
     name, add, remove = parse_notes(ask(_SYSTEM, prompt))
+    add = [f for f in (_whose(a, said, subject, display) for a in add) if f]
     # a name must come from their own words (spoken or spelled out), never from the notes
     if name and name.split()[0].lower() not in said.lower() and name.split()[0].lower() not in re.sub(r"(?<=\b\w)[ \-.]+(?=\w\b)", "", said.lower()):
         name = ""
@@ -152,6 +153,23 @@ def extract(ask, display: str, facts: str, learned: list[str], dialogue: list[tu
     gone += [l for l in _misheard(said, add, noted) if l not in gone]
     add = [a for a in add if not re.search(r"\b(is named|name is) " + re.escape(name or who or "\0") + r"\b", a, re.I)]
     return name, add, gone
+
+
+_TO_AVATAR = re.compile(r"\b(you|your|yours|you're|you've)\b", re.I)
+_OF_SELF = re.compile(r"\b(i|i'm|i've|i'd|my|me|mine|we|our)\b", re.I)
+
+
+def _whose(fact: str, said: str, subject: str, display: str) -> str:
+    """Put right a note filed under the person when they were talking about the avatar: "you have brown eyes" says nothing about their eyes.
+    A small model gets this wrong, so it is checked against their own words. Returns "" for something they only asked."""
+    if subject == display or not fact.startswith(subject):
+        return fact
+    words = _topic(fact, subject, display)
+    hits = [s for s in re.findall(r"[^.?!]+[.?!]*", said) if words & _topic(s)]
+    about = [re.sub(r"\bi (think|guess|mean|said|see|like|love)(?= (that )?(you|your)\b)", "", s, flags=re.I) for s in hits]
+    if not about or not all(_TO_AVATAR.search(s) and not _OF_SELF.search(s) for s in about):
+        return fact
+    return "" if all(s.rstrip().endswith("?") for s in hits) else display + fact[len(subject):]
 
 
 def _topic(line: str, *names: str) -> set[str]:
@@ -205,7 +223,7 @@ def curious(ask, display: str, new_facts: list[str], learned: list[str]) -> list
         return []
     prompt = (
         f"The avatar plays {display}. It has just learned:\n" + "\n".join("- " + f for f in new_facts) + "\n\n"
-        f"WHAT IT ALREADY KNOWS:\n{chr(10).join('- ' + l for l in learned[-30:]) or '(nothing else)'}\n\n"
+        f"WHAT IT ALREADY KNOWS:\n{chr(10).join('- ' + l for l in learned[-60:]) or '(nothing else)'}\n\n"
         "Think about what is NOT yet known but follows naturally from the new thing, the way a curious friend would wonder. "
         "Write up to 2 short questions the avatar could ask the person to find out more. Each is one plain sentence, spoken by the avatar in the "
         "first person to the person (\"What kind of music do you sing?\", \"What is your dog called?\"). If the new fact is about the avatar itself "

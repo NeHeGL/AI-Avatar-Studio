@@ -1425,3 +1425,13 @@ body .subtitle:empty { display: none; }
 .chat-buttons .dev-btns{flex:1 1 auto}
 .chat-buttons .dev-btns .dev-btn{flex:1 1 0;min-width:7rem}
 .chat-buttons #back-profile{flex:1 1 12rem;min-width:12rem;white-space:nowrap}
+/* Max Quality switch: small, in the middle of the bottom line. The bolt is an outline when off and solid yellow when on. */
+.credit:has(#chat-max:not(.hidden)){grid-template-columns:1fr auto 1fr;align-items:center}
+#chat-max{display:flex;align-items:center;gap:.3rem;height:1.5rem;margin:-.3rem 0;padding:0 .6rem;font-size:.8rem;line-height:1}
+#chat-max svg{width:14px;height:14px}
+#chat-max.hidden{display:none}
+#chat-max.max-on svg{fill:#ffd23f;stroke:#ffd23f}
+.learned-head{margin:1rem 0 .25rem;font-size:1rem}
+.learned-row{display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin:.5rem 0 .35rem}
+.learned-person textarea{width:100%;box-sizing:border-box}
+.learned-forget{padding:.3rem .8rem;font-size:.8rem}

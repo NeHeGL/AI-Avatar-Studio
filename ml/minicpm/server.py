@@ -170,6 +170,8 @@ def _hear(audio: str) -> str:
             _wanted.clear()
     said = (said if isinstance(said, str) else "".join(said)).replace("<unk>", "").strip()  # silence and noise come back as <unk>
     _log(f"heard {(len(x) - 8000) / 16000:.1f}s of audio in {time.time() - t:.1f}s")
+    if "<|" in said:  # a label from its training audio ("Answer: <|SOA|>119_EmoV_DB_sam_disgust...<|EOA|>"), not words anyone said
+        return ""
     if "does not contain any speech" in said.lower():  # its own notes about noise, not something the person said
         return ""
     return re.sub(r"\bno speech( was)? detected\b[.!]?", "", said, flags=re.I).strip()
@@ -217,6 +219,10 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
             if self.path == "/hear":
                 return self._send(200, "application/json", json.dumps({"text": _hear(data["audio"])}).encode())
+            if self.path == "/quit":  # to be loaded again in other bits: start_all.py starts a new one, with the app's new setting
+                self._send(200, "application/json", b"{}")
+                threading.Timer(0.3, os._exit, (3,)).start()
+                return None
             if self.path == "/drop":
                 _dropped[data["id"]] = time.time()
                 for old in list(_dropped)[:-50]:

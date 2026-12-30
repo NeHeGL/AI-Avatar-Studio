@@ -1,4 +1,4 @@
-import { createVoiceChat } from "/static/voice-chat.js?v=77";
+import { createVoiceChat } from "/static/voice-chat.js?v=78";
 import { loadAvatarFace } from "/static/avatar-face.js?v=49";
 
 /**
@@ -275,6 +275,46 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
   toggle(micBtn, "mic", "openMic");
   toggle(camBtn, "camera", "openCamera");
 
+  // Max Quality: the bigger language model. It is loaded again while the chat stays open, with the microphone off meanwhile.
+  // it sits in the bottom line of the window, between the graphics memory and the name, only while this screen is up
+  document.getElementById("chat-max")?.remove();
+  const maxBtn = document.createElement("button");
+  maxBtn.type = "button";
+  maxBtn.id = "chat-max";
+  maxBtn.className = "btn-ghost hidden";
+  maxBtn.innerHTML = `<span class="dev-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h7l-1 8 10-12h-7z"/></svg></span><span class="dev-name"></span>`;
+  document.getElementById("credit-text")?.before(maxBtn);
+  const getMode = (body) =>
+    fetch("/api/chat/mode", body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      .then((r) => r.json());
+  function showMode(m) {
+    maxBtn.classList.toggle("hidden", !m.available || !m.bits); // no number: an older server still running
+    maxBtn.classList.toggle("max-on", m.max);
+    maxBtn.querySelector(".dev-name").textContent = `Max - ${m.bits}-bit`;
+    maxBtn.title = m.max ? "Max Quality is on. Click for the normal model" : "Click for Max Quality, the bigger model (takes about half a minute)";
+  }
+  getMode().then(showMode).catch(() => {});
+  maxBtn.addEventListener("click", async () => {
+    maxBtn.disabled = true;
+    const micWasOn = !micBtn.disabled && !micBtn.classList.contains("dev-off");
+    try {
+      if (micWasOn) await chat?.openMic(false);
+      let m = await getMode({ max: !maxBtn.classList.contains("max-on") });
+      showMode(m);
+      statusEl.textContent = "Switching models. About half a minute…";
+      while (!m.ready && maxBtn.isConnected) {
+        await new Promise((r) => setTimeout(r, 2000));
+        m = await getMode();
+      }
+      statusEl.textContent = m.max ? "Max Quality is on." : "Back to the normal model.";
+    } catch (e) {
+      statusEl.textContent = `Could not switch: ${e.message || e}`;
+    } finally {
+      if (micWasOn && maxBtn.isConnected) await chat?.openMic(true);
+      maxBtn.disabled = false;
+    }
+  });
+
   stageEl.querySelector("#back-profile")?.addEventListener("click", () => hooks.onBackProfile?.());
   stageEl.querySelector("#chat-type")?.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -302,6 +342,7 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
   return () => {
     destroyed = true;
     clearInterval(newsTimer);
+    maxBtn.remove();
     document.body.classList.remove("wide-stage");
     audio?.pause();
     chat?.stop();
