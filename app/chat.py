@@ -22,6 +22,7 @@ import numpy as np
 from app import people as _people
 from app.llm import LLM_MODE, MINICPM_URL, _llm_drop, _llm_stream, _log
 from app import hardware
+from app import transcribe as _transcribe
 from app import voiceprint as _voiceprint
 from app.memory import _answer_guess, _compose_prompt, _listen, _look, _schedule_learning, _stop_notes
 from app.prompts import GREETING_NUDGE, _intro_marker, _introduced_this_run, _nudge_prompt, _persona_brief
@@ -74,16 +75,38 @@ def warmup() -> dict:
     return ready()
 
 
+def _names(gemma: bool) -> tuple[str, str]:
+    """(what thinks, what listens), as the screen names them."""
+    return ("Gemma 4 26B", "Parakeet") if gemma else ("MiniCPM-o 4.5", "MiniCPM-o 4.5")
+
+
 def mode() -> dict:
-    """Whether the chat brain is in Max Quality, and whether this graphics card has a bigger step than normal to offer."""
+    """Whether the chat brain is in Max Quality, whether this graphics card has a bigger step than normal to offer, and how a download the
+    button started is getting on."""
+    from installer import EXTRA
+
     top, normal = hardware.minicpm_bits("16"), hardware.minicpm_bits("8")
     bits = os.environ.get("AVATAR_MINICPM_BITS") or normal
-    return {"available": top != normal, "max": top != normal and bits == top, "bits": int(bits), "ready": _warm["brain"]}
+    gemma = hardware.use_gemma(bits)
+    brain, ears = _names(gemma)
+    return {"available": top != normal, "max": gemma if hardware.card32() else top != normal and bits == top, "bits": int(bits),
+            "label": "Gemma" if gemma else f"{bits}-bit", "brain": brain, "ears": ears, "ready": _warm["brain"],
+            "download": dict(EXTRA) if EXTRA["state"] in ("download", "failed") else None}
 
 
-def set_max(on: bool) -> dict:
-    """Load the chat brain again, bigger or smaller. Only that one model restarts: the app, the chat and the other models carry on."""
+def set_max(on: bool, download: bool = False) -> dict:
+    """Load the other chat brain, or the same one bigger or smaller. Only that one model restarts: the app, the chat and the other models
+    carry on. On a 32 GB card a model that is not here yet is downloaded first, only once the person has said yes (`download`)."""
+    import installer
+
     want, had = hardware.minicpm_bits("16" if on else "8"), os.environ.get("AVATAR_MINICPM_BITS")
+    if hardware.card32():
+        need = "gemma" if on and not installer.gemma_ready() else "minicpm" if not on and not installer.minicpm_ready() else ""
+        if need:
+            if download:
+                installer.fetch_extra(need, lambda: set_max(on))
+                return mode()
+            return {**mode(), "ask": {"model": "Gemma 4 26B" if need == "gemma" else "MiniCPM-o 4.5", "gb": 16 if need == "gemma" else 19}}
     if want == (had or hardware.minicpm_bits("8")):
         return mode()
     os.environ["AVATAR_MINICPM_BITS"] = want  # start_all.py, which this app runs inside, hands it to the new one
@@ -97,6 +120,7 @@ def set_max(on: bool) -> dict:
         else:
             os.environ["AVATAR_MINICPM_BITS"] = had
         return mode()
+    hardware.save_max(on)  # the next start comes up the same way
     _warm["brain"] = False
 
     def again():
@@ -105,6 +129,13 @@ def set_max(on: bool) -> dict:
 
     threading.Thread(target=again, daemon=True).start()
     return mode()
+
+
+def _cloning(voice: str, setup: dict) -> str:
+    """The voice is up once Whisper is here too, so its download shows on the same bar. One that failed does not hold the app back: the
+    voice can be copied from its sound alone."""
+    now = setup.get("voice", {}).get("state", "wait")
+    return voice if voice != "ok" or _transcribe.ready() or now == "failed" else now if now == "download" else "wait"
 
 
 def ready() -> dict:
@@ -121,9 +152,11 @@ def ready() -> dict:
         return now if now in ("download", "setup", "failed") else "wait"
 
     parts = {"brain": "ok" if _warm["brain"] else state(MINICPM_URL, "brain") if not _probe(MINICPM_URL + "/health") else "wait",
-             "speech": state(MINICPM_URL, "brain"), "voice": state(VOICE_URL, "voice"), "video": state(VIDEO_URL, "video")}
+             "speech": state(MINICPM_URL, "brain"), "voice": _cloning(state(VOICE_URL, "voice"), setup), "video": state(VIDEO_URL, "video")}
+    gemma = hardware.card32() and os.environ.get("AVATAR_MINICPM_BITS") == "16"  # also while it is still downloading
+    brain, ears = _names(gemma)
     pct = {k: setup.get("brain" if k == "speech" else k, {}).get("pct", 0) for k in parts}
-    return {**parts, "names": {"brain": "MiniCPM-o 4.5", "voice": "Qwen3-TTS", "speech": "MiniCPM-o 4.5"}, "pct": pct,
+    return {**parts, "names": {"brain": brain, "voice": "Qwen3-TTS + Whisper", "speech": ears}, "pct": pct,
             "all": all(v == "ok" for v in parts.values()), "started": _warm["started"]}
 
 
@@ -247,10 +280,10 @@ def start(canonical_name: str) -> dict:
         "status": "ok",
         "display_name": display,
         "token": token,
-        "llm_name": "MiniCPM-o 4.5",
+        "llm_name": mode()["brain"],
         "llm_mode": LLM_MODE,
         "voice_name": "Qwen3-TTS 1.7B",
-        "ears_name": "MiniCPM-o 4.5",
+        "ears_name": mode()["ears"],
     }
 
 

@@ -109,7 +109,7 @@ def prepare(source: Path) -> dict:
     meta_f = d / "talk_meta.json"
     meta = json.loads(meta_f.read_text(encoding="utf-8")) if meta_f.exists() else {}
     if meta.get("stamp") != stamp or not (d / "talk_crop.png").exists() or not (d / "talk_rest.jpg").exists():
-        photo = cv2.imread(str(source))
+        photo = cv2.imdecode(np.fromfile(str(source), np.uint8), cv2.IMREAD_COLOR)  # not imread: it fails on accented paths
         H, W = photo.shape[:2]
         rgb = cv2.cvtColor(photo, cv2.COLOR_BGR2RGB)
         try:  # a picture made by the Photo step is already the head-and-shoulders view: use it as it is, no further zoom

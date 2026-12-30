@@ -25,7 +25,7 @@ NAME = "AI-Avatar-Studio"
 
 FILES = [
     "installer.py", "start_all.py", "tools/stop.ps1", "requirements.txt", "README.md", "LICENSE",
-    "ml/minicpm/server.py", "ml/minicpm/requirements.txt", "ml/voice/server.py", "ml/voice/requirements.txt",
+    "ml/minicpm/server.py", "ml/minicpm/requirements.txt", "ml/voice/server.py", "ml/voice/requirements.txt", "ml/gemma/server.py",
     "ml/realtime/flashhead_render_server.py", "ml/realtime/setup_flashhead.py",
 ]
 DIRS = ["app", "static", "demo", "ml/realtime/flashhead_stubs"]

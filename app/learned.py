@@ -129,7 +129,7 @@ def extract(ask, display: str, facts: str, learned: list[str], dialogue: list[tu
         '- "name": the person\'s own name, ONLY if they said who they are in this conversation ("I\'m Sam", "my name is Sam", or answering '
         '"who are you?"). Otherwise "".\n'
         f'- "add": at most {MAX_NEW_PER_TURN} short sentences with lasting facts the PERSON stated: family, friends, pets, job, where they live, '
-        f'birthday, history, real likes and dislikes. Start each with who it is about: "{subject}" for the person, "{display}" when they tell '
+        f'birthday, history, real likes and dislikes, and WHAT SOMETHING OF THEIRS IS when they explain it (a nickname, their own word for a thing, what an object is). Start each with who it is about: "{subject}" for the person, "{display}" when they tell '
         "you about the life of the avatar. When the person says \"you\" or \"your\", they mean the avatar. One fact per sentence, so two pets are two sentences. NEVER note: what they are doing or holding right now, moods, plans for today, requests to the "
         "avatar, jokes, games, small talk, questions, news or facts about other famous people, or anything already known or noted. "
         "Most messages hold nothing worth keeping: then [].\n"

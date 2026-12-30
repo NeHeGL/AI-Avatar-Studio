@@ -22,7 +22,8 @@ def _prompt(ref: str, ref_text: str):
     key = (ref, os.path.getmtime(ref))
     if key not in _prompts:
         _prompts.clear()
-        _prompts[key] = _model.model.create_voice_clone_prompt(ref_audio=ref, ref_text=ref_text)
+        # with no words for the clip (a language the listener does not know) the voice is learned from its sound alone
+        _prompts[key] = _model.model.create_voice_clone_prompt(ref_audio=ref, ref_text=ref_text or None, x_vector_only_mode=not ref_text)
     return _prompts[key]
 
 

@@ -176,7 +176,7 @@ def ensure_source(canonical_name: str, force: bool = False) -> Path | None:
                 if face is None or not Path(face.path).exists():
                     return None
                 photo_path = Path(face.path)
-        img = cv2.imread(str(photo_path))
+        img = cv2.imdecode(np.fromfile(str(photo_path), np.uint8), cv2.IMREAD_COLOR)  # not imread: it fails on accented paths
         if img is None:
             return None
         if photo_path.name.startswith("portrait_"):
@@ -188,7 +188,7 @@ def ensure_source(canonical_name: str, force: bool = False) -> Path | None:
             return None
         out.parent.mkdir(parents=True, exist_ok=True)
         old_bytes = out.read_bytes() if out.exists() else None
-        cv2.imwrite(str(out), img, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 95])[1].tofile(str(out))
         if old_bytes is not None and out.read_bytes() != old_bytes:
             import shutil
 

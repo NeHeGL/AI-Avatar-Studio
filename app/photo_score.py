@@ -95,7 +95,9 @@ def rank_photos(paths: list[Path]) -> list[dict]:
     """Score every photo; best first. Each entry has 'path' plus the fields of score_photo()."""
     rows = []
     for p in paths:
-        img = cv2.imread(str(p))
+        import numpy as np
+
+        img = cv2.imdecode(np.fromfile(str(p), np.uint8), cv2.IMREAD_COLOR)
         if img is None:
             continue
         r = score_photo(img)

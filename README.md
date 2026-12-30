@@ -12,29 +12,47 @@ I made this because I wanted to bring people back from the dead, even just for a
 
 ## New in this version
 
-**The engine has been replaced, and it is designed for a 32 GB graphics card. 16 and 24 GB cards use a smaller model automatically.**
+### v2.1.0
 
-- **One model hears, sees and replies.** MiniCPM-o 4.5 takes over from the separate speech-to-text and chat models. It listens to your voice itself and can look at you through the camera while you talk.
-- **Much faster speech.** Speech is now made about 3 to 4 times faster than it plays. Before, it took about twice as long to make as to play.
-- **Why the voice is still Qwen3-TTS.** MiniCPM can speak too, but in our listening the Qwen3-TTS voices sounded far more like the person. So MiniCPM does the thinking and Qwen3-TTS does the talking.
-- **Replies start sooner.** It starts speaking at the first comma, and the face plays while it is still being rendered. On an RTX 5090 the first sound usually comes 2.5 to 5 seconds after your words appear.
-- **Smoother face.** Each sentence carries on from where the last one ended, and the head is eased back to rest more slowly when it has moved far.
-- **Ignores noise.** Typing, rain and knocks are no longer turned into words.
-- **Mic and Camera buttons** on the chat screen (v2.0.6: they and Back no longer overlap when the window is narrow).
-- **A demo to try.** Franklin D. Roosevelt, an AI imitation made from public-domain material, is there on a first start.
-- **Remembers people.** It can recognise you by your face or your voice, greets people by name, and corrects what it learned when you correct it.
-- **More natural talk.** Fewer questions back at you and less repeating itself.
-- **Cleaner shutdown.** Closing the window stops everything.
-- **Answers a little sooner (v2.0.7).** It now waits about 0.7 to 1.3 seconds of quiet before it takes your words as finished, instead of 1 to 1.6. If you keep talking, it drops its reply and answers everything together.
-- **Answers your question first (v2.0.8).** With the camera on, it could ignore what you asked and only comment on the room or your clothes, or even repeat your words back. It now answers first and treats the picture as a short aside; the picture shows you, never the avatar.
-- **Steadier starts (v2.0.7).** The face model's one-time compile is saved in the project's data folder, so a clean-up of the Temp folder no longer makes the next start take minutes.
+**The biggest update yet: a far bigger brain, and it knows who it is talking to.**
+
+**3x the chat model on 32 GB cards.** Max Quality now runs Google's **Gemma 4 26B**, about three times the size of the model before it.
+
+- **A bigger, sharper partner.** It follows a conversation better, remembers details and has more personality.
+- **Much faster to answer.** Replies are written in under a second, 2 to 4 times faster than before.
+- **It hears you almost instantly.** NVIDIA's Parakeet turns your speech into text in about a tenth of a second, on the processor (it took 1.5 to 4 seconds).
+- **And it uses less graphics memory:** about 27 GB in use, down from about 29.
+- **One button.** **Max** at the bottom of the chat screen swaps between Gemma and the smaller model without a restart, and is remembered. It asks before downloading anything you do not have.
+
+**It knows who is in the chair.**
+
+- **Recognises you by face or by voice,** asks "Are you ...?" when unsure, and can say you do not sound like who you claim to be.
+- **One memory per person,** shared by every avatar. Your kids get their own.
+- **See what it knows about you** on the **AI Learned** screen: edit it, delete it, or forget a person altogether.
+
+**Better conversation.**
+
+- **It keeps your life and its own apart:** your pets and family are yours, not stories it tells as its own.
+- **It notices you** more than the room behind you, reads the mood, and holds back the jokes when something hurts.
+- **Say "no, I said ..."** to replace a line it misheard.
+
+**Also new**
+
+- **Voices in any language** can be cloned (Whisper writes down the sample).
+
+### Earlier
+
+- One model that hears, sees and replies (MiniCPM-o 4.5), still used on 16 and 24 GB cards and on 32 GB with Max off.
+- Speech made 3 to 4 times faster than it plays, replies that start at the first comma, and a face that plays while it renders.
+- A smoother face, noise that is ignored, Mic and Camera buttons, and a Franklin D. Roosevelt demo.
+- **The voice is Qwen3-TTS:** MiniCPM can speak too, but in our listening these voices sounded far more like the person.
 
 ## What it does
 
 - **Learns the person.** A Facts page holds everything you know about them (birthday, family, interests, how their name is pronounced, how they spoke). The avatar uses it in conversation and works out how the person comes across from what you wrote.
 - **Keeps learning.** While you talk, the avatar notes lasting things it hears. Things about itself go in that avatar's **AI Learned** list (`facts/learned.txt`), which you can read, fix or delete. What you wrote under Facts always outranks it. Correct or spell out something it got wrong and the note is replaced.
 - **Knows who it is talking to.** It can identify you by face (with a webcam) or by voice (after it has heard you a little). Someone it does not know is asked for their name, and if it is unsure it asks "Are you ...?". Every avatar then shares what it has learned about that person. Each person is one file in `data/people/`; delete it, or use **Forget this person** on the AI Learned screen, and they are forgotten. A very short reply says too little to recognise a voice, and similar voices can be mistaken.
-- **Sees and hears.** MiniCPM-o listens to your recording itself, and can look through the camera while you talk.
+- **Sees and hears.** It listens to you (MiniCPM-o itself, or Parakeet with Gemma) and can look through the camera while you talk.
 - **Vision.** With a webcam it sees you and the room: it can answer *what am I holding?*, remark on something it notices, and tell who it is talking to. The camera is optional. It uses your default camera and microphone; buttons on the chat screen turn either one off.
 - **Faces.** Add a photo with your webcam or by upload. The program finds the face, levels, centres and crops it for the video engine, and tells you plainly if the photo is blurry, too dark, turned away or has closed eyes. Keep up to **5 photos** per person and swap between them with one click.
 - **Voices.** Read a short passage aloud or upload a clip (up to **5 recordings** per person). Click a recording to build the voice from that one alone; its play button just plays it. How close the voice gets depends on the recording.
@@ -66,7 +84,7 @@ A conversation feels dead if every reply has a pause in front of it, so a lot of
 
 ## Privacy
 
-Listening, seeing, thinking, speaking and the face video all run on your own PC, with no account and no cloud service. The internet is used to install: Python packages, the models and FFmpeg are downloaded once (and the small face and voice recognition files, if they are missing).
+Listening, seeing, thinking, speaking and the face video all run on your own PC, with no account and no cloud service. The internet is used to install: Python packages, the models and FFmpeg are downloaded once (and the small face, voice recognition and Whisper files, if they are missing).
 
 - Camera pictures are looked at and not saved. For a person you name, numeric face and voice signatures are kept so it can recognise them again; no voice recordings of your chats are saved.
 - Profiles, recordings, notes, face and voice signatures stay in `data/`, which git ignores. Delete a file and it is gone.
@@ -74,15 +92,15 @@ Listening, seeing, thinking, speaking and the face video all run on your own PC,
 
 ## Hardware
 
-Designed for an NVIDIA card with **32 GB** of graphics memory (developed on an RTX 5090). Cards of 16 and 24 GB run too, with a smaller model (below), but they are tight. Windows 10/11, about **50 GB** of free disk space. Cards under 16 GB are not supported.
+Designed for an NVIDIA card with **32 GB** of graphics memory (developed on an RTX 5090). Cards of 16 and 24 GB run too, with a smaller model (below), but they are tight. Windows 10/11, about **50 GB** of free disk space (70 GB if you keep both chat models on a 32 GB card). Cards under 16 GB are not supported.
 
-MiniCPM, the voice and the face share the card. The app picks how MiniCPM is loaded to suit yours:
+The chat model, the voice and the face share the card. The app picks the model to suit yours:
 
 | Graphics card | Normal | Max Quality |
 |---|---|---|
-| 16 GB | 4-bit | 4-bit |
-| 24 GB | 4-bit | 8-bit |
-| 32 GB | 8-bit | 16-bit |
+| 16 GB | MiniCPM 4-bit | MiniCPM 4-bit |
+| 24 GB | MiniCPM 4-bit | MiniCPM 8-bit |
+| 32 GB | MiniCPM 8-bit | Gemma 4 26B (4-bit) |
 
 **Normal** is **AI Avatar Studio App.bat** or **Web.bat**, or the exe as it is. **Max Quality** is the **(Max Quality)** .bat files, or the exe with `--max`.
 
@@ -91,21 +109,22 @@ What has been tried, all on a 32 GB RTX 5090 (16 and 24 GB by blocking off the r
 - **16 GB, 4-bit:** fits with only about 0.6 GB to spare. Close games, videos and other programs that use the graphics card.
 - **24 GB, 4-bit:** normal chat ran well, with about 2 GB to spare and nothing moved into system memory.
 - **24 GB, 8-bit (Max Quality):** works, but it is tight: the first replies were slow (10 to 15 s) and some data moved into system RAM.
-- **32 GB, 8-bit:** answered about as well as 16-bit in our tests.
-- **32 GB, 16-bit (Max Quality):** works with other programs closed, with about 0.6 GB to spare. With them open it can slow badly.
+- **32 GB, Gemma (Max Quality):** about 27 GB in use with the voice and face, and replies written in under a second.
+
+A new install on a 32 GB card downloads Gemma and Parakeet (about 17 GB) instead of MiniCPM (about 19 GB). An install that already has MiniCPM keeps using it until you press **Max** and say yes to the download.
 
 The face model is always loaded in 4-bit. Close other programs that use the graphics card.
 
 ## Install and run
 
-You need an NVIDIA driver and an internet connection. Python does not need to be installed. The first install downloads several GB of packages and about 32 GB of models, once.
+You need an NVIDIA driver and an internet connection. Python does not need to be installed. The first install downloads several GB of packages and about 30 to 32 GB of models, once.
 
 ### From the release
 
 1. Download the `.zip` from the latest [Release](../../releases) and extract it where you want the app and its downloads to live.
 2. Run **AI-Avatar-Studio.exe**. It unpacks the app into an `AI Avatar Studio` folder beside it, sets up Python and the packages, and starts. The models download with progress on the start screen.
 
-It starts in its own window with the normal model for your card. Add `--max` for Max Quality, `--4bit` for the smallest model, and `--web` for a browser tab. Windows may warn about an unknown publisher, because the program is not signed: choose **More info**, then **Run anyway**.
+It starts in its own window. On a 32 GB card a new install starts on Max (Gemma), and after that it starts the way you left the **Max** button. Add `--max` for Max Quality, `--4bit` for the smallest model, and `--web` for a browser tab. Windows may warn about an unknown publisher, because the program is not signed: choose **More info**, then **Run anyway**.
 
 ### From the source code
 
@@ -122,6 +141,8 @@ Closing the app window (or the browser tab) stops everything; **Stop AI Avatar S
 |---|---|
 | Server and pages | Python, FastAPI, plain HTML/CSS/JavaScript (no framework) |
 | Hearing, sight and replies | MiniCPM-o 4.5 |
+| Sight and replies, 32 GB Max | Gemma 4 26B (Apache-2.0), run by llama.cpp (MIT) |
+| Hearing, 32 GB Max | Parakeet TDT 0.6B |
 | Voice | Qwen3-TTS 1.7B voice cloning, run by faster-qwen3-tts |
 | Face video | SoulX-FlashHead-Lite, a lip-sync video model |
 | Photo checks and face recognition | MediaPipe and OpenCV |
@@ -132,6 +153,7 @@ The models' libraries clash, so there are three Python environments:
 |---|---|
 | `app/`, `static/` | The server and the web pages (`ml/.venv`, shared with the face video) |
 | `ml/minicpm/` | MiniCPM service, its environment and model |
+| `ml/gemma/` | Gemma and Parakeet service (32 GB Max), with their files |
 | `ml/voice/` | Voice service and its environment |
 | `ml/realtime/` | Face video service, FFmpeg |
 | `tools/start.bat` | What the four launchers run |
@@ -151,6 +173,10 @@ Licensed under the **GNU General Public License v3.0** (GPL-3.0). Free to use an
 © 2026 Jeff Molofee
 
 The MediaPipe files in `static/vendor/mediapipe` are Google's (Apache-2.0) and keep their own license. The models this program downloads have their own licenses, which apply to them.
+
+Speech to text with Gemma uses [NVIDIA Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2), in the [ONNX form by istupakov](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Voice samples are written down by [Whisper small](https://huggingface.co/openai/whisper-small) (OpenAI, Apache-2.0), on the processor, so a voice can be in any language it knows.
 
 Voice recognition uses [WeSpeaker ResNet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM) by the WeSpeaker team, trained on VoxCeleb and licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 

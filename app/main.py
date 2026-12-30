@@ -451,6 +451,7 @@ def api_chat_warmup() -> dict:
 
 class ModeBody(BaseModel):
     max: bool
+    download: bool = False  # yes, fetch the model this needs
 
 
 @app.get("/api/chat/mode")
@@ -460,7 +461,7 @@ def api_chat_mode() -> dict:
 
 @app.post("/api/chat/mode")
 def api_chat_set_mode(body: ModeBody) -> dict:
-    return chat.set_max(body.max)
+    return chat.set_max(body.max, body.download)
 
 
 @app.get("/api/hardware")

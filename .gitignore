@@ -43,3 +43,7 @@ _archive/
 
 # the one person that is published: a public-domain demo
 !demo/**
+# Gemma 4 and its speech-to-text (32 GB cards)
+ml/gemma/llama/
+ml/gemma/model/
+ml/gemma/asr/

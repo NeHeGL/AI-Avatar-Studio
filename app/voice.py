@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
+from app import transcribe as _transcribe
 from app.llm import MINICPM_URL, _log
 from app.pronounce import _for_voice
 from typing import TYPE_CHECKING
@@ -97,17 +98,30 @@ def _level_to(x: np.ndarray, sr: int, target_db: float = -18.0, peak: float = 0.
     return y.astype(np.float32)
 
 
-def _ref_text(ref_wav: Path) -> str:
-    """What the reference clip says (Qwen needs the words that are spoken in it). Heard once by MiniCPM, then kept next to the clip."""
-    txt = ref_wav.with_suffix(".txt")
-    if txt.exists() and txt.stat().st_mtime >= ref_wav.stat().st_mtime:
-        return txt.read_text(encoding="utf-8").strip()
-    import scipy.signal as sps
+def _written_words(ref_wav: Path) -> str:
+    """The words of the one recording the reference was made from, when they were written beside it (<recording>.txt, as a demo has)."""
+    try:
+        sources = json.loads(ref_wav.with_suffix(".json").read_text(encoding="utf-8"))["sources"]
+        return (ref_wav.parent / sources[0]).with_suffix(".txt").read_text(encoding="utf-8").strip() if len(sources) == 1 else ""
+    except (OSError, ValueError, KeyError, IndexError):
+        return ""
 
-    x, sr = _load_any_audio(ref_wav)
-    x = sps.resample_poly(np.asarray(x, dtype=np.float32), SR_IN, sr) if sr != SR_IN else np.asarray(x, dtype=np.float32)
-    text = _state["ears"]({"raw": x, "sampling_rate": SR_IN}, chunk_length_s=28, generate_kwargs={"language": "en", "task": "transcribe"})["text"].strip()
-    txt.write_text(text, encoding="utf-8")
+
+def _ref_text(ref_wav: Path) -> str:
+    """What the reference clip says (Qwen needs the words that are spoken in it). Written down once, in any language, then kept next to
+    the clip."""
+    txt = ref_wav.with_suffix(".txt")
+    if txt.exists() and txt.stat().st_mtime >= ref_wav.stat().st_mtime and txt.read_text(encoding="utf-8").strip():
+        return txt.read_text(encoding="utf-8").strip()
+    text = _written_words(ref_wav)
+    if not text:
+        import scipy.signal as sps
+
+        x, sr = _load_any_audio(ref_wav)
+        x = sps.resample_poly(np.asarray(x, dtype=np.float32), SR_IN, sr) if sr != SR_IN else np.asarray(x, dtype=np.float32)
+        text = _transcribe.words(x, SR_IN)
+    if text:  # nothing is not kept: it is tried again next time
+        txt.write_text(text, encoding="utf-8")
     return text
 
 

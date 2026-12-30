@@ -13,9 +13,9 @@ Rules:
 
 Next big goal: a live, real-time avatar (a home-PC version of Nuance Labs' Emma). Plan and steps in ROADMAP.md.
 
-## Current state (2026-12-13)
+## Current state (2026-12-30, v2.1.0)
 
-Engine: MiniCPM-o 4.5 (hearing, sight, replies), Qwen3-TTS through faster-qwen3-tts (ml/voice, port 8774),
+Engine: MiniCPM-o 4.5 (hearing, sight, replies; 32 GB Max uses Gemma + Parakeet instead, below), Qwen3-TTS through faster-qwen3-tts (ml/voice, port 8774),
 FlashHead-Lite face in 4-bit. Made for 32 GB. MiniCPM's bits follow the card (hardware.minicpm_bits); 16 and 24 GB were tried only by simulation (16 GB: peak 15.8 GB). AVATAR_VRAM_GB=16 pretends.
 
 - Run: "AI Avatar Studio App|Web.bat" (ask 8) and "... (Max Quality).bat" (ask 16; exe: --max) call tools/start.bat; hardware.minicpm_bits drops one step below 30 GB (16 GB: always 4). Stop AI Avatar Studio.bat.
@@ -23,7 +23,7 @@ FlashHead-Lite face in 4-bit. Made for 32 GB. MiniCPM's bits follow the card (ha
   mediapipe is added with --no-deps (0.10.9 is gone from PyPI; newer ones ask for numpy<2).
 
 Open:
-- 16-bit overflows graphics memory into system RAM during chat; the user is judging 8-bit reply quality.
+- Linux build: wanted, not started.
 - A from-nothing install passed (about 20 min) on this PC; the exe has not run a full install of its own.
 - Faces: sentences now continue from each other; the user has not reported on it in detail.
 
@@ -54,4 +54,6 @@ People: app/people.py recognises faces (OpenCV, CPU); data/people/<name>_<id>.js
 Who is talking (2026-12-30): face (app/people.py) and voice (app/voiceprint.py, CPU); notes about a person are shared by all avatars in
 data/people, learned.txt holds only facts about that avatar. Chat screen has a Max button (restarts only MiniCPM; exit code 3).
 Not yet tried with real microphone or a second person: voice recognition, "are you a different {name}?", "no, I said ...".
-Next: compare Gemma 4 26B (4-bit) with MiniCPM for conversation; MiniCPM stays for 16 GB. Restore point: tag backup-before-gemma.
+32 GB Max = Gemma 4 26B + Parakeet (ml/gemma/server.py, same API as MiniCPM's, port 8773; llama.cpp on 8775). The user likes it. Max is
+remembered (data/max_mode); installer.py fetches Gemma on a new 32 GB install, the button asks before fetching the other model. The download
+dialog has not been seen on screen and no from-nothing install has been run since. Restore point before Gemma: tag backup-before-gemma.

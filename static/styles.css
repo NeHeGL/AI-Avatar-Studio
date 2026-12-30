@@ -1435,3 +1435,7 @@ body .subtitle:empty { display: none; }
 .learned-row{display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin:.5rem 0 .35rem}
 .learned-person textarea{width:100%;box-sizing:border-box}
 .learned-forget{padding:.3rem .8rem;font-size:.8rem}
+.ask-download{max-width:26rem;padding:1.25rem 1.5rem;background:var(--surface);color:inherit;border:1px solid var(--border);border-radius:12px}
+.ask-download::backdrop{background:rgba(0,0,0,.6)}
+.ask-download form{display:flex;justify-content:flex-end;gap:.6rem;margin-top:1rem}
+.ask-download button{min-width:6rem}

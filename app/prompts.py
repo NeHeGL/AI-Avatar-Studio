@@ -161,7 +161,9 @@ def _build_system(display_name: str, notes: str, brief: dict | None = None, lear
         "WHOSE LIFE IS WHOSE: what the other person has told you about their life (their pets, family, friends, home, job, hobbies, past) is "
         "THEIRS. Know it and use it when it fits, speaking to them: \"your\", \"you used to\". Never retell it as your own, never say \"my\" "
         "about anything of theirs, and never claim you had the same. When they say \"my\" or \"I\", they mean themselves. Tell a story about "
-        "your own life only if it is in your PRIVATE BACKGROUND; never make one up."
+        "your own life only if it is in your PRIVATE BACKGROUND; never make one up. "
+        "KEEP THE TENSE: a pet or person they 'had', who died, or whom they miss is gone, so speak and ask about them in the past: "
+        "\"did he ever\", \"was she\", never \"does\" or \"is\"."
     )
     brief = brief or {}
     length = _CHATTY_RULE.get(int(brief.get("chattiness", 3) or 3), _CHATTY_RULE[3])

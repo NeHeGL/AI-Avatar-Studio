@@ -288,29 +288,89 @@ export function mountAvatarPlayer(stageEl, profile, hooks = {}) {
     fetch("/api/chat/mode", body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
       .then((r) => r.json());
   function showMode(m) {
-    maxBtn.classList.toggle("hidden", !m.available || !m.bits); // no number: an older server still running
+    // the status line names the model that is at work, which the button can change
+    if (m.brain) chatBrainFoot = chatBrainFoot.replace(/\([^,)]*/, `(${m.brain}`);
+    if (m.ears) chatEarsFoot = ` (${m.ears})`;
+    maxBtn.classList.toggle("hidden", !m.available || !m.label); // no number: an older server still running
     maxBtn.classList.toggle("max-on", m.max);
-    maxBtn.querySelector(".dev-name").textContent = `Max - ${m.bits}-bit`;
-    maxBtn.title = m.max ? "Max Quality is on. Click for the normal model" : "Click for Max Quality, the bigger model (takes about half a minute)";
+    const getting = m.download?.state === "download";
+    maxBtn.querySelector(".dev-name").textContent = getting
+      ? `Downloading ${m.download.which === "gemma" ? "Gemma" : "MiniCPM"} ${m.download.pct}%` : `Max - ${m.label}`;
+    maxBtn.title = m.max ? "Max Quality is on. Click for the normal model" : "Click for Max Quality, the bigger model (takes up to a minute)";
   }
-  getMode().then(showMode).catch(() => {});
-  maxBtn.addEventListener("click", async () => {
+  const pause = () => new Promise((r) => setTimeout(r, 2000));
+  // the download goes on while you chat: the button shows how far it is
+  async function followDownload(m) {
     maxBtn.disabled = true;
-    const micWasOn = !micBtn.disabled && !micBtn.classList.contains("dev-off");
-    try {
-      if (micWasOn) await chat?.openMic(false);
-      let m = await getMode({ max: !maxBtn.classList.contains("max-on") });
+    while (m.download?.state === "download" && maxBtn.isConnected) {
+      await pause();
+      m = await getMode();
       showMode(m);
-      statusEl.textContent = "Switching models. About half a minute…";
+    }
+    maxBtn.disabled = false;
+    if (m.download?.state === "failed") statusEl.textContent = "The download did not finish. Press the button to try again.";
+    return m;
+  }
+
+  // a yes or no before anything large is fetched: nothing is chosen for you, and closing it is a no
+  function confirmDownload({ model, gb }) {
+    const box = document.createElement("dialog");
+    box.className = "ask-download";
+    box.innerHTML = `<p>This needs another model, <b>${model}</b>, a download of about <b>${gb} GB</b>. It can take a while, and you can keep
+      chatting until it is ready.</p><p>Download it?</p>
+      <form method="dialog"><button value="no" class="btn-ghost" autofocus>No</button><button value="yes" class="btn-primary">Yes</button></form>`;
+    document.body.appendChild(box);
+    box.showModal();
+    return new Promise((resolve) => box.addEventListener("close", () => { box.remove(); resolve(box.returnValue === "yes"); }));
+  }
+
+  // nothing can answer while a model loads: the mic, typing and the mic button are blocked until it is ready
+  async function followSwitch(m) {
+    const micWasOn = !micBtn.disabled && !micBtn.classList.contains("dev-off");
+    const typing = stageEl.querySelector("#chat-type");
+    const block = (on) => {
+      if (typing) {
+        typing.inert = on;
+        typing.style.opacity = on ? "0.45" : "";
+      }
+      micBtn.disabled = on;
+    };
+    maxBtn.disabled = true;
+    try {
+      block(true);
+      if (micWasOn) await chat?.openMic(false);
+      statusEl.textContent = "Switching models. This takes up to a minute…";
       while (!m.ready && maxBtn.isConnected) {
-        await new Promise((r) => setTimeout(r, 2000));
+        await pause();
         m = await getMode();
       }
+      showMode(m);
       statusEl.textContent = m.max ? "Max Quality is on." : "Back to the normal model.";
+    } finally {
+      block(false);
+      if (micWasOn && maxBtn.isConnected) await chat?.openMic(true);
+      maxBtn.disabled = false;
+    }
+  }
+
+  getMode().then((m) => { showMode(m); if (m.download?.state === "download") return followDownload(m); }).catch(() => {});
+  maxBtn.addEventListener("click", async () => {
+    maxBtn.disabled = true;
+    const max = !maxBtn.classList.contains("max-on");
+    try {
+      let m = await getMode({ max });
+      if (m.ask) {
+        if (!(await confirmDownload(m.ask))) return;
+        m = await getMode({ max, download: true });
+        showMode(m);
+        m = await followDownload(m);
+        if (m.download?.state === "failed") return;
+      }
+      showMode(m);
+      if (m.max === max) await followSwitch(m);
     } catch (e) {
       statusEl.textContent = `Could not switch: ${e.message || e}`;
     } finally {
-      if (micWasOn && maxBtn.isConnected) await chat?.openMic(true);
       maxBtn.disabled = false;
     }
   });

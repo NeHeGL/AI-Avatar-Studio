@@ -68,6 +68,7 @@ numba==0.68.1
 numpy==2.4.6
 omegaconf==2.4.0
 onnx==1.16.2
+onnx-asr==0.13.0
 onnxruntime==1.20.1
 opencv-contrib-python==5.1.0.95
 opencv-python==4.11.0.86

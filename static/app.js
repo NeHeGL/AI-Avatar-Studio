@@ -470,7 +470,7 @@ async function renderAvatar(result, afterUpdate = false) {
   const mode = result?.avatar_mode || (profile?.avatar_ready ? "live" : "placeholder");
   root.innerHTML = `<section class="card avatar-stage" id="avatar-stage"></section>`;
   const stage = document.getElementById("avatar-stage");
-  const { mountAvatarPlayer } = await import("/static/avatar-player.js?v=200");
+  const { mountAvatarPlayer } = await import("/static/avatar-player.js?v=205");
   avatarTeardown = mountAvatarPlayer(stage, profile || {}, {
     onBackProfile: () => {
       avatarTeardown?.();
@@ -521,7 +521,7 @@ import {
 const STARTUP_ROWS = [
   ["brain", "Brain", "Chat", "MiniCPM-o 4.5"],
   ["speech", "Ears", "Speech to Text", "MiniCPM-o 4.5"],
-  ["voice", "Voice", "Speech Engine", "Qwen3-TTS"],
+  ["voice", "Voice", "Speech Cloning", "Qwen3-TTS + Whisper"],
   ["video", "Video", "Animation Engine", "SoulX FlashHead"],
 ];
 const STARTUP_WORDS = { wait: "Starting…", download: "Downloading…", setup: "Setting up…", ok: "Ready", failed: "Could not install" };

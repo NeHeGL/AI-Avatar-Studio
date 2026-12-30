@@ -112,8 +112,21 @@ def _get_minicpm(report) -> None:
     _fetch_model(MINICPM_REPO, MINICPM_REV, MINICPM_DIR, report)
 
 
+def voice_ready() -> bool:
+    """Speech cloning: Qwen3-TTS, and Whisper to write down what a voice sample says."""
+    from app import transcribe
+
+    return qwen_ready() and transcribe.ready()
+
+
 def _get_voice(report) -> None:
-    _fetch_model(QWEN_REPO, None, None, report)
+    from app import transcribe
+
+    both = not qwen_ready()  # one bar for the two: Qwen is most of it
+    if both:
+        _fetch_model(QWEN_REPO, None, None, lambda state, pct=0: report(state, int(pct * 0.85)))
+    if not transcribe.ready():
+        transcribe.download(lambda state, pct=0: report(state, 85 + int(pct * 0.14) if both else pct))
 
 
 def _get_video(report) -> None:
@@ -133,9 +146,91 @@ def _get_video(report) -> None:
         setup_flashhead.main(sys.executable, report)
 
 
+# Gemma 4 26B and Parakeet: Max Quality on a 32 GB card, and all that a new install on one downloads to think and hear with
+GEMMA_DIR = ML / "gemma"
+GEMMA_REPO, GEMMA_REV = "google/gemma-4-26B-A4B-it-qat-q4_0-gguf", "d1c082be9cf3c8a514acf63b8761f4b41935842e"
+PARAKEET_REPO, PARAKEET_REV = "istupakov/parakeet-tdt-0.6b-v2-onnx", "13288b36e8b7a7e90d46f10cae60d9c5ec7b1d45"
+LLAMA_URL = "https://github.com/ggml-org/llama.cpp/releases/download/b13815/"
+LLAMA_ZIPS = ("llama-b13815-bin-win-cuda-13.5-x64.zip", "cudart-llama-bin-win-cuda-13.5-x64.zip")
+GEMMA_BYTES = 17_000_000_000  # about what it all comes to, for the percentage
+
+
+def gemma_ready() -> bool:
+    from app import hardware
+
+    return hardware.gemma_ready()
+
+
+def _get_gemma(report) -> None:
+    from huggingface_hub import snapshot_download
+
+    done = threading.Event()
+
+    def watch() -> None:
+        while not done.wait(1.0):
+            report("download", min(99, int(100 * _size(GEMMA_DIR) / GEMMA_BYTES)))
+
+    threading.Thread(target=watch, daemon=True).start()
+    try:
+        llama = GEMMA_DIR / "llama"
+        if not (llama / "llama-server.exe").exists():
+            for name in LLAMA_ZIPS[::-1]:  # the program itself last: it is what says this step is done
+                _download(LLAMA_URL + name, GEMMA_DIR / name)
+                with zipfile.ZipFile(GEMMA_DIR / name) as z:
+                    z.extractall(llama)
+                (GEMMA_DIR / name).unlink()
+        snapshot_download(PARAKEET_REPO, revision=PARAKEET_REV, local_dir=str(GEMMA_DIR / "asr"),
+                          allow_patterns=["config.json", "vocab.txt", "encoder-model.int8.onnx", "decoder_joint-model.int8.onnx"])
+        snapshot_download(GEMMA_REPO, revision=GEMMA_REV, local_dir=str(GEMMA_DIR / "model"), allow_patterns=["*.gguf"])
+    finally:
+        done.set()
+
+
+def _wants_gemma() -> bool:
+    """Is Gemma the brain this PC is starting with? (With nothing said about bits, as install.bat runs: a 32 GB card with no MiniCPM yet.)"""
+    from app import hardware
+
+    bits = os.environ.get("AVATAR_MINICPM_BITS")
+    return hardware.card32() and (bits == "16" or not bits and not minicpm_ready())
+
+
+def brain_ready() -> bool:
+    return gemma_ready() if _wants_gemma() else minicpm_ready()
+
+
+def _get_brain(report) -> None:
+    (_get_gemma if _wants_gemma() else _get_minicpm)(report)
+
+
+# The other brain, fetched only when the person says yes to the Max button
+EXTRA = {"which": "", "state": "", "pct": 0}
+
+
+def fetch_extra(which: str, then) -> None:
+    """Get "gemma" or "minicpm" while the app carries on; `then()` is called when it is all there."""
+    if EXTRA["state"] == "download":
+        return
+    EXTRA.update(which=which, state="download", pct=0)
+
+    def report(state, pct=0):
+        if state == "download":
+            EXTRA["pct"] = pct
+
+    def run() -> None:
+        try:
+            (_get_gemma if which == "gemma" else _get_minicpm)(report)
+            then()
+            EXTRA["state"] = "ok"
+        except BaseException as exc:
+            print(f"[install] {which} failed: {exc}")
+            EXTRA["state"] = "failed"
+
+    threading.Thread(target=run, daemon=True, name="installer-extra").start()
+
+
 # (key the start screen knows it by, what it is, is it there, get it)
-PARTS = [("brain", "MiniCPM-o (about 19 GB)", minicpm_ready, _get_minicpm),
-         ("voice", "Qwen3-TTS voice (about 5 GB)", qwen_ready, _get_voice),
+PARTS = [("brain", "the chat model (Gemma about 16 GB, or MiniCPM-o about 19 GB)", brain_ready, _get_brain),
+         ("voice", "speech cloning: Qwen3-TTS and Whisper (about 6 GB)", voice_ready, _get_voice),
          ("video", "video renderer and FFmpeg (about 8 GB)", video_ready, _get_video)]
 # What the page shows while the app gets what it is missing: state is wait | download | setup | ok | failed
 STATUS = {key: {"state": "wait", "pct": 0} for key, *_ in PARTS}

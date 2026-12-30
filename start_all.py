@@ -54,7 +54,10 @@ def _video_files() -> Path:
 MINICPM = ROOT / "ml" / "minicpm"
 VOICE = ROOT / "ml" / "voice"
 CHILDREN = [
-    ("minicpm", MINICPM / ".venv" / "Scripts" / "python.exe", [MINICPM / "server.py"], "minicpm.out.log", lambda: _when(installer.minicpm_ready(), MINICPM)),
+    # the chat brain: MiniCPM, or Gemma for Max Quality on a 32 GB card (asked afresh at every start, so the Max button can change it)
+    ("minicpm", lambda: Path(sys.executable) if _gemma() else MINICPM / ".venv" / "Scripts" / "python.exe",
+     lambda: [ROOT / "ml" / "gemma" / "server.py"] if _gemma() else [MINICPM / "server.py"], "minicpm.out.log",
+     lambda: ROOT / "ml" / "gemma" if _gemma() else _when(installer.minicpm_ready(), MINICPM)),
     ("voice", VOICE / ".venv" / "Scripts" / "python.exe", [VOICE / "server.py"], "voice.out.log", lambda: _when(installer.qwen_ready(), VOICE)),
     ("video renderer", Path(sys.executable), [ROOT / "ml" / "realtime" / "flashhead_render_server.py"], "flashhead.out.log", _video_files),
 ]
@@ -108,7 +111,14 @@ _procs: dict[str, subprocess.Popen] = {}
 _stop = threading.Event()
 
 
+def _gemma() -> bool:
+    from app import hardware
+
+    return hardware.use_gemma(os.environ.get("AVATAR_MINICPM_BITS") or "8")
+
+
 def _start(name: str, exe: Path, args, log: str, needs, quiet: bool = False) -> subprocess.Popen | None:
+    exe = exe() if callable(exe) else exe
     args = args() if callable(args) else args
     needs = needs() if callable(needs) else needs
     if not exe.exists() or not needs.exists():
@@ -174,7 +184,7 @@ if __name__ == "__main__":
     _clear_temp_renders()
     from app import hardware
 
-    asked = os.environ.get("AVATAR_MINICPM_BITS") or "8"
+    asked = hardware.startup_bits(os.environ.get("AVATAR_MINICPM_BITS") or "8")
     bits = hardware.minicpm_bits(asked)
     os.environ["AVATAR_MINICPM_BITS"] = bits  # the services started below take it from here
     if bits != asked:
