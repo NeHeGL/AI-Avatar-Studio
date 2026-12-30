@@ -10,6 +10,7 @@ from app.profile_logic import (
     reconcile_profile,
     section_status,
 )
+from app import people
 from app.storage import (
     commit_draft,
     find_by_display_or_canonical,
@@ -47,7 +48,7 @@ def profile_summary(profile: UserProfile) -> dict:
             ProfileSection.SCAN.value: sections[ProfileSection.SCAN.value],
             ProfileSection.VOICE.value: sections[ProfileSection.VOICE.value],
             ProfileSection.FACTS.value: sections[ProfileSection.FACTS.value],
-            "learned": {"count": len(learned.read(profile.canonical_name))},
+            "learned": {"count": len(learned.read(profile.canonical_name)), "people": sum(len(p["notes"]) for p in people.listing())},
         },
         "core_complete": sections["core_complete"],
         "scan_previews": [

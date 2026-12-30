@@ -117,8 +117,9 @@ function renderSectionsList(profile) {
   const bv = sectionBadge("voice", s);
   const bf = sectionBadge("facts", s);
   const learnedCount = s.learned?.count || 0;
-  const bl = learnedCount
-    ? { cls: "done", text: "✓", tip: `${plural(learnedCount, "thing", "things")} the AI has noted on its own` }
+  const aboutYou = s.learned?.people || 0; // notes about the people who talk to it, shared by every avatar
+  const bl = learnedCount || aboutYou
+    ? { cls: "done", text: "✓", tip: `${plural(aboutYou, "note", "notes")} about people, ${learnedCount} about this avatar` }
     : { cls: "optional", text: "Automatic", tip: "The AI writes here by itself as it learns things in conversation" };
   const stored = (n, one, many) => (n ? plural(n, one, many) : "None");
   ul.classList.add("stats-grid");
@@ -127,7 +128,7 @@ function renderSectionsList(profile) {
     <li class="row-link" data-section="scan" role="button" tabindex="0" title="See and change your photos"><span>Photo</span><span>${stored(s.scan.count, "photo", "photos")}</span>${badgeHtml(bs)}</li>
     <li class="row-link" data-section="voice" role="button" tabindex="0" title="Listen to and change your recordings"><span>Voice</span><span>${stored(s.voice.count, "recording", "recordings")}</span>${badgeHtml(bv)}</li>
     <li class="row-link" data-section="facts" role="button" tabindex="0" title="Read and change the facts the AI knows"><span>Facts</span><span>${stored(s.facts.words || 0, "word", "words")}</span>${badgeHtml(bf)}</li>
-    <li class="row-link" data-section="learned" role="button" tabindex="0" title="Read and change what the AI has learned on its own"><span>AI Learned</span><span>${stored(learnedCount, "fact", "facts")}</span>${badgeHtml(bl)}</li>
+    <li class="row-link" data-section="learned" role="button" tabindex="0" title="See and change what the AI knows about you, and what it has learned about itself"><span>AI Learned (about you)</span><span>${stored(aboutYou + learnedCount, "note", "notes")}</span>${badgeHtml(bl)}</li>
   `;
 }
 

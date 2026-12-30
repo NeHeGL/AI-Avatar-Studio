@@ -22,7 +22,7 @@ I made this because I wanted to bring people back from the dead, even just for a
 - **Ignores noise.** Typing, rain and knocks are no longer turned into words.
 - **Mic and Camera buttons** on the chat screen (v2.0.6: they and Back no longer overlap when the window is narrow).
 - **A demo to try.** Franklin D. Roosevelt, an AI imitation made from public-domain material, is there on a first start.
-- **Remembers people.** It recognises faces, greets people by name, and corrects what it learned when you correct it.
+- **Remembers people.** It can recognise you by your face or your voice, greets people by name, and corrects what it learned when you correct it.
 - **More natural talk.** Fewer questions back at you and less repeating itself.
 - **Cleaner shutdown.** Closing the window stops everything.
 - **Answers a little sooner (v2.0.7).** It now waits about 0.7 to 1.3 seconds of quiet before it takes your words as finished, instead of 1 to 1.6. If you keep talking, it drops its reply and answers everything together.
@@ -33,7 +33,7 @@ I made this because I wanted to bring people back from the dead, even just for a
 
 - **Learns the person.** A Facts page holds everything you know about them (birthday, family, interests, how their name is pronounced, how they spoke). The avatar uses it in conversation and works out how the person comes across from what you wrote.
 - **Keeps learning.** While you talk, the avatar notes lasting things it hears. Things about itself go in that avatar's **AI Learned** list (`facts/learned.txt`), which you can read, fix or delete. What you wrote under Facts always outranks it. Correct or spell out something it got wrong and the note is replaced.
-- **Knows who it is talking to.** With a webcam, an unfamiliar face is asked for its name. From then on every avatar greets that person by name and remembers what they have said about themselves. Each person is one file in `data/people/`; delete it and they are forgotten.
+- **Knows who it is talking to.** It can identify you by face (with a webcam) or by voice (after it has heard you a little). Someone it does not know is asked for their name, and if it is unsure it asks "Are you ...?". Every avatar then shares what it has learned about that person. Each person is one file in `data/people/`; delete it, or use **Forget this person** on the AI Learned screen, and they are forgotten. A very short reply says too little to recognise a voice, and similar voices can be mistaken.
 - **Sees and hears.** MiniCPM-o listens to your recording itself, and can look through the camera while you talk.
 - **Vision.** With a webcam it sees you and the room: it can answer *what am I holding?*, remark on something it notices, and tell who it is talking to. The camera is optional. It uses your default camera and microphone; buttons on the chat screen turn either one off.
 - **Faces.** Add a photo with your webcam or by upload. The program finds the face, levels, centres and crops it for the video engine, and tells you plainly if the photo is blurry, too dark, turned away or has closed eyes. Keep up to **5 photos** per person and swap between them with one click.
@@ -66,10 +66,10 @@ A conversation feels dead if every reply has a pause in front of it, so a lot of
 
 ## Privacy
 
-Listening, seeing, thinking, speaking and the face video all run on your own PC, with no account and no cloud service. The internet is used to install: Python packages, the models and FFmpeg are downloaded once (and two small face recognition files, if they are missing).
+Listening, seeing, thinking, speaking and the face video all run on your own PC, with no account and no cloud service. The internet is used to install: Python packages, the models and FFmpeg are downloaded once (and the small face and voice recognition files, if they are missing).
 
-- Camera pictures are looked at and not saved. For a person you name, a numeric face signature is kept so it can recognise them again.
-- Profiles, recordings, notes and face signatures stay in `data/`, which git ignores. Delete a file and it is gone.
+- Camera pictures are looked at and not saved. For a person you name, numeric face and voice signatures are kept so it can recognise them again; no voice recordings of your chats are saved.
+- Profiles, recordings, notes, face and voice signatures stay in `data/`, which git ignores. Delete a file and it is gone.
 - The app opens in your own browser (Edge or Chrome), which has its own settings for what it reports to its maker.
 
 ## Hardware
@@ -151,6 +151,8 @@ Licensed under the **GNU General Public License v3.0** (GPL-3.0). Free to use an
 © 2026 Jeff Molofee
 
 The MediaPipe files in `static/vendor/mediapipe` are Google's (Apache-2.0) and keep their own license. The models this program downloads have their own licenses, which apply to them.
+
+Voice recognition uses [WeSpeaker ResNet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM) by the WeSpeaker team, trained on VoxCeleb and licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## About
 
