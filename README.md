@@ -2,24 +2,10 @@
 
 **Runs on Windows and Linux** (needs an NVIDIA card). The release download is for Windows; on Linux, run from the source (tried on Ubuntu).
 
-## Easy setup (from the source code)
+## Setup (from the source code)
 
-Download the source (**Code**, then **Download ZIP**) and unzip it. Then:
-
-- **Windows:** double-click `setup.bat`.
-- **Linux:** run `sh setup.sh`.
-
-A small window offers **Start app**, **Start web**, **Start app (Max Quality)**, **Start web (Max Quality)**, **Build single program**, **Add shortcuts** and **Install / repair**. It installs what is needed, and asks before installing Python or other tools.
-
-![AI Avatar Studio: it listens, thinks, speaks and animates a face, all on your own PC](https://raw.githubusercontent.com/NeHeGL/AI-Avatar-Studio/main/docs/banner.png)
-
-![The chat screen: the avatar on the left, the conversation on the right](https://raw.githubusercontent.com/NeHeGL/AI-Avatar-Studio/main/docs/screenshot.png)
-
-*The demo person: an AI imitation of Franklin D. Roosevelt.*
-
-**Bring a person back for a conversation: someone you miss, or even yourself.** AI Avatar Studio is not a chat program. It rebuilds one real person: their face from a single photo, their voice from a recording, and who they were from what you can tell it about them. Then you talk with them out loud. Everything runs on your own PC. Nothing is sent to anyone.
-
-I made this because I wanted to bring people back from the dead, even just for a conversation. It could be a parent or grandparent who has passed, or you: sit down and talk to yourself, or to the person you used to be. You tell it about the person, give it their face and their voice, and it tries to be them: it knows their family, their stories, how they talked, and it answers out loud, with their face, in their voice.
+Run `setup.bat` (Windows) or `sh setup.sh` (Linux). It prepares everything the first time, then lets you **start the app**, **start the web page** or **build an .exe**.
+Needs an NVIDIA driver; the first install downloads about 35 GB. On Linux, install [uv](https://docs.astral.sh/uv/) first (tried on Ubuntu; microphone, camera and app window untested).
 
 ## New in this version
 
@@ -27,7 +13,6 @@ I made this because I wanted to bring people back from the dead, even just for a
 
 - **Added:** runs from the source code on Linux (tried on Ubuntu; microphone, camera and app window untested there). There is no Linux download.
 - **Fixed:** the Linux install fetches the `libgomp` library that was missing on some systems.
-- The Windows build script is now `build_windows.bat` (was `build.bat`).
 
 ### v2.1.0
 
@@ -142,30 +127,6 @@ You need an NVIDIA driver and an internet connection. Python does not need to be
 2. Run **AI-Avatar-Studio.exe**. It unpacks the app into an `AI Avatar Studio` folder beside it, sets up Python and the packages, and starts. The models download with progress on the start screen.
 
 It starts in its own window. On a 32 GB card a new install starts on Max (Gemma), and after that it starts the way you left the **Max** button. Add `--max` for Max Quality, `--4bit` for the smallest model, and `--web` for a browser tab. Windows may warn about an unknown publisher, because the program is not signed: choose **More info**, then **Run anyway**.
-
-### From the source code
-
-Download this repository (**Code**, then **Download ZIP**, or `git clone`), then:
-
-1. Double-click **setup.bat** and press **Install / repair**.
-2. Press **Start app** (own window) or **Start web** (browser tab). The **(Max Quality)** buttons load the biggest model your card holds.
-
-Closing the app window (or the browser tab) stops everything; **Stop** in the menu does the same. The server runs hidden; its log is `data/_server.log`, and each model's log is in `data/tmp_render/`. **Build single program** makes `dist/AI-Avatar-Studio.exe` (it needs [uv](https://docs.astral.sh/uv/)).
-
-### Linux (from the source code)
-
-Both Windows and Linux build files are included, but only Windows has been tested thoroughly. On Linux (tried on Ubuntu) the microphone, the camera and the app window have not been tested. The release download is for Windows.
-
-You need an NVIDIA driver and [uv](https://docs.astral.sh/uv/). Clone the repository, then:
-
-```bash
-sh start.sh          # installs on the first run, then starts; Ctrl+C stops it
-sh start.sh --web    # in a browser tab; also --max and --4bit
-```
-
-Install `gcc` (Debian/Ubuntu: `sudo apt install gcc`) for a faster face; without a C compiler it runs uncompiled. **build_linux.sh** builds a single-file program in `dist/`.
-
-On Ubuntu, Debian and Mint the Linux scripts install the system packages they need (`sudo` asks for your password).
 
 ## How it is built
 

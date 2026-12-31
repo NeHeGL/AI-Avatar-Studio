@@ -1,12 +1,12 @@
 """Build dist/AI-Avatar-Studio.exe. It never makes a zip: the GitHub "Release" workflow zips the .exe
 with README.md and app_image.jpg.
 
-  python build_standalone.py [version]        (or double-click build_windows.bat)
+  python build_standalone.py [version]        (or double-click setup.bat)
 
 The .exe is launcher.py packed with PyInstaller. Inside it: the app's own files (payload.zip) and the `uv` tool, which sets up Python 3.11 and the
 packages on first run. It holds none of your people, chats, voice samples or logs, and none of the large downloads (the Python packages and
 PyTorch, and the models, about 32 GB): those are fetched when it is first run.
-The GitHub "Release" workflow runs this through build_windows.bat. Needs `uv` (https://docs.astral.sh/uv/) on the PATH.
+The GitHub "Release" workflow runs this through setup.bat. Needs `uv` (https://docs.astral.sh/uv/) on the PATH.
 """
 from __future__ import annotations
 
