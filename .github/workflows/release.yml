@@ -7,6 +7,11 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
+      linux_only:
+        description: 'Only build the Linux download and add it to the existing release'
+        type: boolean
+        required: false
+        default: false
       version:
         description: 'Version to release (e.g. v1.2.3)'
         required: true
@@ -24,6 +29,7 @@ env:
 
 jobs:
   windows-release:
+    if: ${{ !inputs.linux_only }}
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -75,3 +81,42 @@ jobs:
           name: ${{ env.APP_TITLE }} ${{ inputs.version }}
           body_path: release-notes.md
           files: ${{ env.ZIP }}
+
+  # A Linux download for the same release, built on an older Ubuntu so it also runs on newer ones.
+  # GitHub's machines have no NVIDIA card: this checks that the program builds and opens, not the AI.
+  ubuntu-release:
+    needs: windows-release
+    if: ${{ always() && (inputs.linux_only || needs.windows-release.result == 'success') }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      PROGRAM: "dist/AI-Avatar-Studio"
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build with setup.sh
+        run: |
+          sudo apt-get update -q
+          sh setup.sh build "$VERSION"
+      - name: Start it
+        run: |
+          sudo apt-get install -y -q xvfb
+          mkdir try && cp "$PROGRAM" try/
+          cd try
+          xvfb-run -a "./AI-Avatar-Studio" > ../out.txt 2>&1 &
+          pid=$!
+          sleep 25
+          if ! kill -0 $pid 2>/dev/null; then cat ../out.txt; echo "It stopped by itself."; exit 1; fi
+          head -40 ../out.txt
+          kill $pid
+      - name: Add it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file="AI-Avatar-Studio-$VERSION-linux-x64.tar.gz"
+          mkdir pkg
+          cp "$PROGRAM" README.md app_image.jpg LICENSE pkg/
+          tar -czf "$file" -C pkg .
+          gh release upload "$VERSION" "$file" --clobber
