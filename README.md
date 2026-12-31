@@ -13,7 +13,7 @@ Needs an NVIDIA driver; the first install downloads about 35 GB. On Linux (tried
 
 ### v3.0.0
 
-- **Added:** runs from the source code on Linux (tried on Ubuntu; microphone, camera and app window untested there).
+- **Added:** Linux support, tried on Ubuntu. The microphone, camera and app window haven't been tested there yet.
 - **Fixed:** the Linux install fetches the `libgomp` library that was missing on some systems.
 
 ### v2.1.0
