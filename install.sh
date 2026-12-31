@@ -7,6 +7,7 @@ cd "$(dirname "$0")"
 if command -v apt-get >/dev/null 2>&1; then
     need=""
     command -v gcc >/dev/null 2>&1 || need="$need gcc"
+    dpkg -s libgomp1 >/dev/null 2>&1 || need="$need libgomp1"
     if [ -n "$need" ]; then
         echo "Installing:$need"
         sudo apt-get install -y $need || echo "Could not install. Run: sudo apt update && sudo apt install$need"
