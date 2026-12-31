@@ -14,7 +14,14 @@ if command -v apt-get >/dev/null 2>&1; then
         sudo apt-get install -y $need || echo "Could not install. Run: sudo apt update && sudo apt install$need"
     fi
 fi
-command -v uv >/dev/null || { echo "uv was not found: curl -LsSf https://astral.sh/uv/install.sh | sh"; exit 1; }
+if ! command -v uv >/dev/null 2>&1; then
+    export PATH="$HOME/.local/bin:$PATH"
+    if ! command -v uv >/dev/null 2>&1; then
+        echo "Installing uv (it fetches Python and the packages) ..."
+        { curl -LsSf https://astral.sh/uv/install.sh || wget -qO- https://astral.sh/uv/install.sh; } | sh
+    fi
+    command -v uv >/dev/null 2>&1 || { echo "uv could not be installed. See https://docs.astral.sh/uv/"; exit 1; }
+fi
 uv run --no-project --python 3.11 build_standalone.py "$@"
 )
 

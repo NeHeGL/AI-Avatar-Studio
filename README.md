@@ -5,7 +5,7 @@
 ## Setup (from the source code)
 
 Run `setup.bat` (Windows) or `sh setup.sh` (Linux). It prepares everything the first time, then lets you **start the app**, **start the web page** or **build an .exe**.
-Needs an NVIDIA driver; the first install downloads about 35 GB. On Linux, install [uv](https://docs.astral.sh/uv/) first (tried on Ubuntu; microphone, camera and app window untested).
+Needs an NVIDIA driver; the first install downloads about 35 GB. On Linux (tried on Ubuntu; microphone, camera and app window untested).
 
 ## New in this version
 
