@@ -1,16 +1,17 @@
 """Build dist/AI-Avatar-Studio.exe. It never makes a zip: the GitHub "Release" workflow zips the .exe
 with README.md and app_image.jpg.
 
-  python build_standalone.py [version]        (or double-click build.bat)
+  python build_standalone.py [version]        (or double-click build_windows.bat)
 
 The .exe is launcher.py packed with PyInstaller. Inside it: the app's own files (payload.zip) and the `uv` tool, which sets up Python 3.11 and the
 packages on first run. It holds none of your people, chats, voice samples or logs, and none of the large downloads (the Python packages and
 PyTorch, and the models, about 32 GB): those are fetched when it is first run.
-The GitHub "Release" workflow runs this through build.bat. Needs `uv` (https://docs.astral.sh/uv/) on the PATH.
+The GitHub "Release" workflow runs this through build_windows.bat. Needs `uv` (https://docs.astral.sh/uv/) on the PATH.
 """
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -24,7 +25,7 @@ BUILD = ROOT / "build"
 NAME = "AI-Avatar-Studio"
 
 FILES = [
-    "installer.py", "start_all.py", "tools/stop.ps1", "requirements.txt", "README.md", "LICENSE",
+    "installer.py", "start_all.py", "tools/stop.ps1", "tools/stop.sh", "requirements.txt", "README.md", "LICENSE",
     "ml/minicpm/server.py", "ml/minicpm/requirements.txt", "ml/voice/server.py", "ml/voice/requirements.txt", "ml/gemma/server.py",
     "ml/realtime/flashhead_render_server.py", "ml/realtime/setup_flashhead.py",
 ]
@@ -59,11 +60,11 @@ def main() -> int:
         uv, "tool", "run", "--python", "3.11", "pyinstaller", "--noconfirm", "--clean", "--onefile", "--console", "--name", NAME,
         "--distpath", str(DIST), "--workpath", str(BUILD / "pyinstaller"), "--specpath", str(BUILD),
         "--icon", str(ROOT / "static" / "icons" / "app.ico"),
-        "--add-data", f"{pay};.", "--add-binary", f"{uv};.", str(ROOT / "launcher.py"),
+        "--add-data", f"{pay}{os.pathsep}.", "--add-binary", f"{uv}{os.pathsep}.", str(ROOT / "launcher.py"),
     ]
     if subprocess.run(cmd, cwd=ROOT).returncode != 0:
         return 1
-    exe = DIST / f"{NAME}.exe"
+    exe = DIST / (f"{NAME}.exe" if os.name == "nt" else NAME)
     print(f"\nBuilt {exe} ({exe.stat().st_size / 1e6:.1f} MB).")
     return 0
 

@@ -13,10 +13,13 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import threading
 import urllib.request
 import zipfile
 from pathlib import Path
+
+from app import plat
 
 ROOT = Path(__file__).resolve().parent
 ML = ROOT / "ml"
@@ -29,8 +32,10 @@ ENVS = [(ML / ".venv", ROOT / "requirements.txt", ["mediapipe==0.10.18"]),
 MINICPM_REPO, MINICPM_REV = "openbmb/MiniCPM-o-4_5", "fb09628e98b1f55d8d5b863e0eccfcdd11bff499"
 MINICPM_DIR = ML / "minicpm" / "model"
 QWEN_REPO = os.environ.get("AVATAR_QWEN_MODEL", "Qwen/Qwen3-TTS-12Hz-1.7B-Base")
-FFMPEG = ML / "realtime" / "ffmpeg" / "ffmpeg-master-latest-win64-gpl" / "bin" / "ffmpeg.exe"
-FFMPEG_URL = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
+_FFMPEG_NAME = "ffmpeg-master-latest-" + ("win64" if plat.WINDOWS else "linux64") + "-gpl"
+_FFMPEG_PACK = _FFMPEG_NAME + (".zip" if plat.WINDOWS else ".tar.xz")
+FFMPEG = ML / "realtime" / "ffmpeg" / _FFMPEG_NAME / "bin" / plat.exe("ffmpeg")
+FFMPEG_URL = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/" + _FFMPEG_PACK
 YUNET = ML / "realtime" / "models" / "face_detection_yunet_2023mar.onnx"
 YUNET_URL = "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx"
 
@@ -43,7 +48,7 @@ def setup_environments(uv: str, say=print) -> None:
         if stamp.exists() and stamp.read_text() == want:
             continue
         say(f"== Python environment {venv.relative_to(ROOT)} (several GB the first time) ==")
-        python = venv / "Scripts" / "python.exe"
+        python = plat.venv_python(venv)
         if not python.exists():
             subprocess.run([uv, "venv", "--python", "3.11", "--seed", str(venv)], check=True)
         subprocess.run([uv, "pip", "install", "--python", str(python), "--index-strategy", "unsafe-best-match", "-r", str(needs)], check=True)
@@ -108,6 +113,24 @@ def _download(url: str, to: Path) -> None:
     part.replace(to)
 
 
+def _unpack(archive: Path, into: Path, flat: bool = False) -> None:
+    """A .zip or .tar.* into a folder. `flat`: without the archive's own top folder."""
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(into)
+        return
+    with tarfile.open(archive) as t:
+        if flat:
+            members = []
+            for m in t.getmembers():
+                m.name = m.name.split("/", 1)[-1] if "/" in m.name else ""
+                if m.name:
+                    members.append(m)
+            t.extractall(into, members=members, filter="tar")
+        else:
+            t.extractall(into, filter="tar")
+
+
 def _get_minicpm(report) -> None:
     _fetch_model(MINICPM_REPO, MINICPM_REV, MINICPM_DIR, report)
 
@@ -135,10 +158,9 @@ def _get_video(report) -> None:
 
     if not FFMPEG.exists():
         report("download", 0)
-        archive = ML / "realtime" / "ffmpeg" / "ffmpeg.zip"
+        archive = ML / "realtime" / "ffmpeg" / _FFMPEG_PACK
         _download(FFMPEG_URL, archive)
-        with zipfile.ZipFile(archive) as z:
-            z.extractall(archive.parent)
+        _unpack(archive, archive.parent)
         archive.unlink()
     if not YUNET.exists():
         _download(YUNET_URL, YUNET)
@@ -151,7 +173,8 @@ GEMMA_DIR = ML / "gemma"
 GEMMA_REPO, GEMMA_REV = "google/gemma-4-26B-A4B-it-qat-q4_0-gguf", "d1c082be9cf3c8a514acf63b8761f4b41935842e"
 PARAKEET_REPO, PARAKEET_REV = "istupakov/parakeet-tdt-0.6b-v2-onnx", "13288b36e8b7a7e90d46f10cae60d9c5ec7b1d45"
 LLAMA_URL = "https://github.com/ggml-org/llama.cpp/releases/download/b13815/"
-LLAMA_ZIPS = ("llama-b13815-bin-win-cuda-13.5-x64.zip", "cudart-llama-bin-win-cuda-13.5-x64.zip")
+LLAMA_PACKS = (("llama-b13815-bin-win-cuda-13.5-x64.zip", "cudart-llama-bin-win-cuda-13.5-x64.zip") if plat.WINDOWS else
+               ("llama-b13815-bin-ubuntu-cuda-13.5-x64.tar.gz", "cudart-llama-b13815-bin-ubuntu-cuda-13.5-x64.tar.gz"))
 GEMMA_BYTES = 17_000_000_000  # about what it all comes to, for the percentage
 
 
@@ -173,12 +196,14 @@ def _get_gemma(report) -> None:
     threading.Thread(target=watch, daemon=True).start()
     try:
         llama = GEMMA_DIR / "llama"
-        if not (llama / "llama-server.exe").exists():
-            for name in LLAMA_ZIPS[::-1]:  # the program itself last: it is what says this step is done
+        if not (llama / plat.exe("llama-server")).exists():
+            for name in LLAMA_PACKS[::-1]:  # the program itself last: it is what says this step is done
                 _download(LLAMA_URL + name, GEMMA_DIR / name)
-                with zipfile.ZipFile(GEMMA_DIR / name) as z:
-                    z.extractall(llama)
+                _unpack(GEMMA_DIR / name, llama, flat=not plat.WINDOWS)
                 (GEMMA_DIR / name).unlink()
+        if not plat.WINDOWS:  # not on every Linux, and PyTorch brings one: llama.cpp finds it beside itself
+            for lib in (ML / ".venv" / "lib").glob("python*/site-packages/torch/lib/libgomp.so.1"):
+                shutil.copy2(lib, llama / "libgomp.so.1")
         snapshot_download(PARAKEET_REPO, revision=PARAKEET_REV, local_dir=str(GEMMA_DIR / "asr"),
                           allow_patterns=["config.json", "vocab.txt", "encoder-model.int8.onnx", "decoder_joint-model.int8.onnx"])
         snapshot_download(GEMMA_REPO, revision=GEMMA_REV, local_dir=str(GEMMA_DIR / "model"), allow_patterns=["*.gguf"])
@@ -269,7 +294,7 @@ def main() -> int:
                 return 1
             setup_environments(uv)
             # the downloads need the packages that have just been installed
-            python = ML / ".venv" / "Scripts" / "python.exe"
+            python = plat.venv_python(ML / ".venv")
             return subprocess.run([str(python), str(Path(__file__)), "--downloads"]).returncode
         download()
     m = missing()

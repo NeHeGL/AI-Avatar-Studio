@@ -1,5 +1,5 @@
 @echo off
-rem build.bat - builds the Release version of AI Avatar Studio: dist\AI-Avatar-Studio.exe.
+rem build_windows.bat - builds the Release version of AI Avatar Studio: dist\AI-Avatar-Studio.exe.
 rem Needs uv (https://docs.astral.sh/uv/). Optional argument: the version stamped into the build (e.g. v1.2.0).
 rem The GitHub "Release" workflow runs this same script, then zips the .exe with README.md and app_image.jpg.
 cd /d "%~dp0"

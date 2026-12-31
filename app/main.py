@@ -43,7 +43,9 @@ def _open_app_window(url: str) -> bool:
 
     roots = [os.environ.get(k, "") for k in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")]
     rels = [r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe"]
-    cands = [os.path.join(r, rel) for rel in rels for r in roots if r] + [shutil.which("msedge") or "", shutil.which("chrome") or ""]
+    cands = [os.path.join(r, rel) for rel in rels for r in roots if r] + [shutil.which("msedge") or "", shutil.which("chrome") or "", shutil.which("google-chrome") or "",
+                                                                        shutil.which("chromium") or "", shutil.which("chromium-browser") or "",
+                                                                        shutil.which("microsoft-edge") or ""]
     for exe in cands:
         if exe and os.path.exists(exe):
             subprocess.Popen([exe, f"--app={url}", "--window-size=1120,760"])  # tall and narrow: the page is a single column

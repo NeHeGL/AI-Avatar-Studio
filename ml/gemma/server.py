@@ -16,11 +16,15 @@ import json
 import os
 import secrets
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from app import plat  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 PORT = int(os.environ.get("AVATAR_MINICPM_PORT") or 8773)
@@ -39,6 +43,12 @@ def _log(*a) -> None:
     print("[gemma]", *a, flush=True)
 
 
+def _engine_env() -> dict:
+    """On Linux llama.cpp's own libraries (and CUDA's) sit beside it and have to be pointed at."""
+    llama = str(HERE / "llama")
+    return dict(os.environ) if plat.WINDOWS else dict(os.environ, LD_LIBRARY_PATH=llama + os.pathsep + os.environ.get("LD_LIBRARY_PATH", ""))
+
+
 def _load() -> None:
     global _engine, _ears
     import onnx_asr
@@ -52,10 +62,10 @@ def _load() -> None:
     sf.write(quiet, np.zeros(16000, dtype=np.float32), 16000, format="WAV")
     _hear(base64.b64encode(quiet.getvalue()).decode())  # the first use of all this is slow: get it over with now
     _engine = subprocess.Popen(
-        [str(HERE / "llama" / "llama-server.exe"), "-m", str(HERE / "model" / "gemma-4-26B_q4_0-it.gguf"),
+        [str(HERE / "llama" / plat.exe("llama-server")), "-m", str(HERE / "model" / "gemma-4-26B_q4_0-it.gguf"),
          "--mmproj", str(HERE / "model" / "gemma-4-26B-it-mmproj.gguf"), "--host", "127.0.0.1", "--port", str(ENGINE_PORT),
          "--api-key", _KEY, "-ngl", "99", "-c", str(CTX), "-np", "1", "--reasoning", "off", "--cache-ram", "0"],
-        creationflags=0x08000000)
+        env=_engine_env(), **plat.helper_options())
     while _engine.poll() is None:
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{ENGINE_PORT}/health", timeout=2).close()

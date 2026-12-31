@@ -71,7 +71,7 @@ def unpack(app: Path) -> str:
 
 
 def uv_exe() -> str:
-    bundled = BUNDLE / "uv.exe"
+    bundled = BUNDLE / ("uv.exe" if os.name == "nt" else "uv")
     if bundled.exists():
         return str(bundled)
     found = shutil.which("uv")
@@ -94,7 +94,9 @@ def env_ready(app: Path) -> bool:
 
 
 def stop_old_servers(app: Path) -> None:
-    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(app / "tools" / "stop.ps1")], capture_output=True)
+    stop = (["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(app / "tools" / "stop.ps1")] if os.name == "nt"
+            else ["sh", str(app / "tools" / "stop.sh")])
+    subprocess.run(stop, capture_output=True)
 
 
 def start(app: Path, args: set[str]) -> int:
@@ -103,7 +105,7 @@ def start(app: Path, args: set[str]) -> int:
     say("Closing any old AI Avatar Studio servers first ...")
     stop_old_servers(app)
     say("Starting AI Avatar Studio (the models start in the background) ...")
-    return subprocess.run([str(app / "ml" / ".venv" / "Scripts" / "python.exe"), "start_all.py"], cwd=app, env=env).returncode
+    return subprocess.run([str(app / "ml" / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")), "start_all.py"], cwd=app, env=env).returncode
 
 
 def main() -> int:

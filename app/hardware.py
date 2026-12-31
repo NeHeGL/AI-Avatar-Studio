@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from app import plat
+
 import os
 import subprocess
 from functools import lru_cache
@@ -56,7 +58,7 @@ def card32() -> bool:
 
 
 def gemma_ready() -> bool:
-    needs = ("llama/llama-server.exe", "model/gemma-4-26B_q4_0-it.gguf", "model/gemma-4-26B-it-mmproj.gguf", "asr/encoder-model.int8.onnx",
+    needs = ("llama/" + plat.exe("llama-server"), "model/gemma-4-26B_q4_0-it.gguf", "model/gemma-4-26B-it-mmproj.gguf", "asr/encoder-model.int8.onnx",
              "asr/decoder_joint-model.int8.onnx", "asr/vocab.txt", "asr/config.json")
     return all((GEMMA / n).exists() for n in needs)
 

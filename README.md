@@ -133,7 +133,22 @@ Download this repository (**Code**, then **Download ZIP**, or `git clone`), then
 1. Double-click **install.bat**.
 2. Start it with **AI Avatar Studio App.bat** (own window) or **AI Avatar Studio Web.bat** (browser tab). The **(Max Quality)** version of each loads the biggest model your card holds.
 
-Closing the app window (or the browser tab) stops everything; **Stop AI Avatar Studio.bat** does the same, and the window closes with it. The server runs hidden; its log is `data/_server.log`, and each model's log is in `data/tmp_render/`. **build.bat** builds `dist/AI-Avatar-Studio.exe` (it needs [uv](https://docs.astral.sh/uv/)).
+Closing the app window (or the browser tab) stops everything; **Stop AI Avatar Studio.bat** does the same, and the window closes with it. The server runs hidden; its log is `data/_server.log`, and each model's log is in `data/tmp_render/`. **build_windows.bat** builds `dist/AI-Avatar-Studio.exe` (it needs [uv](https://docs.astral.sh/uv/)).
+
+### Linux (from the source code)
+
+Both Windows and Linux build files are included, but only Windows has been tested thoroughly. On Linux (tried on Ubuntu) the microphone, the camera and the app window have not been tested. The release download is for Windows.
+
+You need an NVIDIA driver and [uv](https://docs.astral.sh/uv/). Clone the repository, then:
+
+```bash
+sh start.sh          # installs on the first run, then starts; Ctrl+C stops it
+sh start.sh --web    # in a browser tab; also --max and --4bit
+```
+
+Install `gcc` (Debian/Ubuntu: `sudo apt install gcc`) for a faster face; without a C compiler it runs uncompiled. **build_linux.sh** builds a single-file program in `dist/`.
+
+On Ubuntu, Debian and Mint the Linux scripts install the system packages they need (`sudo` asks for your password).
 
 ## How it is built
 

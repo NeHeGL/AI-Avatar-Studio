@@ -47,3 +47,4 @@ _archive/
 ml/gemma/llama/
 ml/gemma/model/
 ml/gemma/asr/
+.venv-unix/

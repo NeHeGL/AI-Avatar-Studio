@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -23,7 +24,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 FH = HERE / "flashhead"
-FFMPEG_BIN = HERE / "ffmpeg" / "ffmpeg-master-latest-win64-gpl" / "bin"
+FFMPEG_BIN = HERE / "ffmpeg" / ("ffmpeg-master-latest-" + ("win64" if os.name == "nt" else "linux64") + "-gpl") / "bin"
 os.environ["PATH"] = str(FFMPEG_BIN) + os.pathsep + os.environ.get("PATH", "")
 os.environ.setdefault("PYTHONUTF8", "1")
 sys.path.insert(0, str(HERE / "flashhead_stubs"))  # single-GPU stand-in for xfuser (which does not import on Windows)
@@ -39,6 +40,13 @@ from fastapi.responses import JSONResponse
 from PIL import Image
 
 from flash_head.inference import get_audio_embedding, get_base_data, get_infer_params, get_pipeline, run_pipeline
+
+if os.name != "nt" and not (shutil.which("cc") or shutil.which("gcc")):
+    # compiling the models needs a C compiler on Linux: without one they run as they are, a little slower
+    from flash_head.src.pipeline import flash_head_pipeline
+
+    flash_head_pipeline.COMPILE_MODEL = flash_head_pipeline.COMPILE_VAE = False
+    print("no C compiler found (install gcc for a faster face): running without compiling", flush=True)
 from flash_head.utils.cpu_face_handler import CPUFaceHandler
 
 CKPT = str(FH / "models" / "SoulX-FlashHead-1_3B")

@@ -23,7 +23,7 @@ FlashHead-Lite face in 4-bit. Made for 32 GB. MiniCPM's bits follow the card (ha
   mediapipe is added with --no-deps (0.10.9 is gone from PyPI; newer ones ask for numpy<2).
 
 Open:
-- Linux build: wanted, not started.
+- Linux: from source only (install.sh, start.sh, build_linux.sh); no Linux download. Run on Ubuntu (WSL) only; mic, camera, app window untested.
 - A from-nothing install passed (about 20 min) on this PC; the exe has not run a full install of its own.
 - Faces: sentences now continue from each other; the user has not reported on it in detail.
 

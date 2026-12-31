@@ -37,6 +37,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import installer  # noqa: E402
+from app import plat  # noqa: E402
 
 ML = ROOT / "ml"
 LOGS = ROOT / "data" / "tmp_render"
@@ -55,10 +56,10 @@ MINICPM = ROOT / "ml" / "minicpm"
 VOICE = ROOT / "ml" / "voice"
 CHILDREN = [
     # the chat brain: MiniCPM, or Gemma for Max Quality on a 32 GB card (asked afresh at every start, so the Max button can change it)
-    ("minicpm", lambda: Path(sys.executable) if _gemma() else MINICPM / ".venv" / "Scripts" / "python.exe",
+    ("minicpm", lambda: Path(sys.executable) if _gemma() else plat.venv_python(MINICPM / ".venv"),
      lambda: [ROOT / "ml" / "gemma" / "server.py"] if _gemma() else [MINICPM / "server.py"], "minicpm.out.log",
      lambda: ROOT / "ml" / "gemma" if _gemma() else _when(installer.minicpm_ready(), MINICPM)),
-    ("voice", VOICE / ".venv" / "Scripts" / "python.exe", [VOICE / "server.py"], "voice.out.log", lambda: _when(installer.qwen_ready(), VOICE)),
+    ("voice", plat.venv_python(VOICE / ".venv"), [VOICE / "server.py"], "voice.out.log", lambda: _when(installer.qwen_ready(), VOICE)),
     ("video renderer", Path(sys.executable), [ROOT / "ml" / "realtime" / "flashhead_render_server.py"], "flashhead.out.log", _video_files),
 ]
 
@@ -129,10 +130,9 @@ def _start(name: str, exe: Path, args, log: str, needs, quiet: bool = False) -> 
     LOGS.mkdir(parents=True, exist_ok=True)
     out = open(LOGS / log, "ab", buffering=0)
     out.write(f"\n=== {time.strftime('%H:%M:%S')} starting {name} ===\n".encode())
-    flags = 0x08000000  # CREATE_NO_WINDOW: no console window of its own
     # The model services work from what is already on this PC: no update checks or usage reports while you talk.
     env = dict(os.environ, HF_HUB_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1", GRADIO_ANALYTICS_ENABLED="False")
-    p = subprocess.Popen([str(exe), *map(str, args)], cwd=str(ROOT), env=env, stdout=out, stderr=subprocess.STDOUT, creationflags=flags)
+    p = subprocess.Popen([str(exe), *map(str, args)], cwd=str(ROOT), env=env, stdout=out, stderr=subprocess.STDOUT, **plat.helper_options())
     if JOB:
         ctypes.windll.kernel32.AssignProcessToJobObject(JOB, wintypes.HANDLE(int(p._handle)))
     print(f"[{name}] started (pid {p.pid}), log: data/tmp_render/{log}")
@@ -163,7 +163,7 @@ def _shutdown() -> None:
     _stop.set()
     for p in _procs.values():
         if p is not None and p.poll() is None:
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
+            plat.kill_tree(p)
 
 
 def _clear_temp_renders() -> None:
@@ -181,6 +181,11 @@ def _clear_temp_renders() -> None:
 
 
 if __name__ == "__main__":
+    if not plat.WINDOWS:  # closing the terminal or a plain kill ends the helpers too
+        import signal
+
+        for s in (signal.SIGTERM, signal.SIGHUP):
+            signal.signal(s, lambda *_: sys.exit(0))
     _clear_temp_renders()
     from app import hardware
 

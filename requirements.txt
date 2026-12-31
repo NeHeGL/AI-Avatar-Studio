@@ -122,7 +122,7 @@ torchaudio==2.11.0+cu128
 torchvision==0.26.0+cu128
 tqdm==4.66.5
 transformers==4.57.3
-triton-windows==3.9.0.post30
+triton-windows==3.9.0.post30; sys_platform == "win32"
 typer==0.29.1
 typing-extensions==4.16.0
 typing-inspection==0.4.5
@@ -131,5 +131,5 @@ urllib3==1.26.13
 uvicorn==0.54.0
 wcwidth==0.9.4
 werkzeug==3.1.9
-win32-setctime==1.2.1
+win32-setctime==1.2.1; sys_platform == "win32"
 zipp==3.19.2
