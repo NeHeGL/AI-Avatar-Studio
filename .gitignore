@@ -51,3 +51,7 @@ ml/gemma/asr/
 
 # local notes, not published
 CLAUDE.md
+
+# kept on this PC, not published
+/ROADMAP.md
+/.graphifyignore
