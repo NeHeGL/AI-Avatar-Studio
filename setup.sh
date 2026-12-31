@@ -92,7 +92,7 @@ case "$DO" in
     web-max) do_web_max ;;
     stop) do_stop ;;
     install) do_install ;;
-    build) build ;;
+    build) shift; build "$@" ;;
     shortcuts) do_shortcuts ;;
     *) echo "Use: sh setup.sh app | web | app-max | web-max | stop | install | build | shortcuts"; exit 2 ;;
 esac
