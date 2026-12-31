@@ -1,10 +1,10 @@
 # AI Avatar Studio
 
-**Runs on Windows and Linux** (needs an NVIDIA card). The release download is for Windows; on Linux, run from the source (tried on Ubuntu).
+**Runs on Windows and Linux.** Ready-made downloads for each are on the [Releases page](https://github.com/NeHeGL/AI-Avatar-Studio/releases/latest). They need an NVIDIA graphics card.
 
 ## Setup (from the source code)
 
-To build the Linux version, download the source code first: **Code**, then **Download ZIP** (or `git clone`). The release download is only the Windows program.
+You only need this if you'd rather build it yourself: download the source code (**Code**, then **Download ZIP**, or `git clone`).
 
 Run `setup.bat` (Windows) or `sh setup.sh` (Linux). It prepares everything the first time, then lets you **start the app**, **start the web page** or **build an .exe**.
 Needs an NVIDIA driver; the first install downloads about 35 GB. On Linux (tried on Ubuntu; microphone, camera and app window untested).
