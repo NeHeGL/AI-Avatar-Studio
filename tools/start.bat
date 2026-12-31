@@ -3,7 +3,7 @@ setlocal
 title AI Avatar Studio
 cd /d "%~dp0.."
 
-:: Shared by the four "AI Avatar Studio App|Web" launchers:  start.bat  app^|web  16^|8^|4   (start_all.py lowers it on a card it does not fit)
+:: Used by the setup menu:  start.bat  app^|web  16^|8^|4   (start_all.py lowers it on a card it does not fit)
 :: app = its own window, web = a browser tab. The number is how MiniCPM is loaded (16 = as downloaded, 8 or 4 = compressed: less graphics memory).
 set AVATAR_WINDOW=%~1
 set AVATAR_MINICPM_BITS=%~2
@@ -28,5 +28,5 @@ echo Closing any old AI Avatar Studio servers first...
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0stop.ps1"
 timeout /t 2 /nobreak >nul
 echo Starting AI Avatar Studio (it opens in a moment)...
-rem The server runs hidden (no console window); its log is data\_server.log. Use "Stop AI Avatar Studio.bat" to close it.
+rem The server runs hidden (no console window); its log is data\_server.log. Use Stop in the setup menu (tools\stop.bat) to close it.
 powershell -NoProfile -WindowStyle Hidden -Command "Start-Process -FilePath 'ml\.venv\Scripts\python.exe' -ArgumentList 'start_all.py' -WindowStyle Hidden -RedirectStandardOutput 'data\_server.log' -RedirectStandardError 'data\_server.err'"

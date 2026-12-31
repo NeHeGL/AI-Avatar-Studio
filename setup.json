@@ -1,0 +1,57 @@
+{
+  "name": "AI Avatar Studio",
+  "build": {
+    "win": "build_windows.bat",
+    "linux": "build_linux.sh"
+  },
+  "program": {
+    "win": "dist/AI-Avatar-Studio.exe",
+    "unix": "dist/AI-Avatar-Studio"
+  },
+  "install": {
+    "win": "install.bat",
+    "linux": "install.sh"
+  },
+  "modes": [
+    {
+      "key": "app",
+      "label": "Start app",
+      "run": {
+        "win": "tools/start.bat|app|8",
+        "linux": "start.sh"
+      }
+    },
+    {
+      "key": "web",
+      "label": "Start web",
+      "run": {
+        "win": "tools/start.bat|web|8",
+        "linux": "start.sh|--web"
+      }
+    },
+    {
+      "key": "app-max",
+      "label": "Start app (Max Quality)",
+      "run": {
+        "win": "tools/start.bat|app|16",
+        "linux": "start.sh|--max"
+      }
+    },
+    {
+      "key": "web-max",
+      "label": "Start web (Max Quality)",
+      "run": {
+        "win": "tools/start.bat|web|16",
+        "linux": "start.sh|--web|--max"
+      }
+    },
+    {
+      "key": "stop",
+      "label": "Stop",
+      "run": {
+        "win": "tools/stop.bat",
+        "linux": "tools/stop.sh"
+      }
+    }
+  ]
+}

@@ -2,6 +2,15 @@
 
 **Runs on Windows and Linux** (needs an NVIDIA card). The release download is for Windows; on Linux, run from the source (tried on Ubuntu).
 
+## Easy setup (from the source code)
+
+Download the source (**Code**, then **Download ZIP**) and unzip it. Then:
+
+- **Windows:** double-click `setup.bat`.
+- **Linux:** run `sh setup.sh`.
+
+A small window offers **Start app**, **Start web**, **Start app (Max Quality)**, **Start web (Max Quality)**, **Build single program**, **Add shortcuts** and **Install / repair**. It installs what is needed, and asks before installing Python or other tools.
+
 ![AI Avatar Studio: it listens, thinks, speaks and animates a face, all on your own PC](https://raw.githubusercontent.com/NeHeGL/AI-Avatar-Studio/main/docs/banner.png)
 
 ![The chat screen: the avatar on the left, the conversation on the right](https://raw.githubusercontent.com/NeHeGL/AI-Avatar-Studio/main/docs/screenshot.png)
@@ -110,7 +119,7 @@ The chat model, the voice and the face share the card. The app picks the model t
 | 24 GB | MiniCPM 4-bit | MiniCPM 8-bit |
 | 32 GB | MiniCPM 8-bit | Gemma 4 26B (4-bit) |
 
-**Normal** is **AI Avatar Studio App.bat** or **Web.bat**, or the exe as it is. **Max Quality** is the **(Max Quality)** .bat files, or the exe with `--max`.
+**Normal** is **Start app** or **Start web** in the setup menu, or the exe as it is. **Max Quality** is the **(Max Quality)** buttons, or the exe with `--max`.
 
 What has been tried, all on a 32 GB RTX 5090 (16 and 24 GB by blocking off the rest of the card, not on real cards of those sizes):
 
@@ -138,10 +147,10 @@ It starts in its own window. On a 32 GB card a new install starts on Max (Gemma)
 
 Download this repository (**Code**, then **Download ZIP**, or `git clone`), then:
 
-1. Double-click **install.bat**.
-2. Start it with **AI Avatar Studio App.bat** (own window) or **AI Avatar Studio Web.bat** (browser tab). The **(Max Quality)** version of each loads the biggest model your card holds.
+1. Double-click **setup.bat** and press **Install / repair**.
+2. Press **Start app** (own window) or **Start web** (browser tab). The **(Max Quality)** buttons load the biggest model your card holds.
 
-Closing the app window (or the browser tab) stops everything; **Stop AI Avatar Studio.bat** does the same, and the window closes with it. The server runs hidden; its log is `data/_server.log`, and each model's log is in `data/tmp_render/`. **build_windows.bat** builds `dist/AI-Avatar-Studio.exe` (it needs [uv](https://docs.astral.sh/uv/)).
+Closing the app window (or the browser tab) stops everything; **Stop** in the menu does the same. The server runs hidden; its log is `data/_server.log`, and each model's log is in `data/tmp_render/`. **Build single program** makes `dist/AI-Avatar-Studio.exe` (it needs [uv](https://docs.astral.sh/uv/)).
 
 ### Linux (from the source code)
 
