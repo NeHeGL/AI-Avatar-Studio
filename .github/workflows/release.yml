@@ -23,7 +23,7 @@ env:
   APP_FILES: 'dist\AI-Avatar-Studio.exe'
 
 jobs:
-  release:
+  win-release:
     runs-on: windows-latest
     steps:
       - name: Checkout
