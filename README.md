@@ -12,6 +12,12 @@ I made this because I wanted to bring people back from the dead, even just for a
 
 ## New in this version
 
+### v3.0.0
+
+- **Added:** runs from the source code on Linux (tried on Ubuntu; microphone, camera and app window untested there). There is no Linux download.
+- **Fixed:** the Linux install fetches the `libgomp` library that was missing on some systems.
+- The Windows build script is now `build_windows.bat` (was `build.bat`).
+
 ### v2.1.0
 
 **The biggest update yet: a far bigger brain, and it knows who it is talking to.**
