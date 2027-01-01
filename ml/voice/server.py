@@ -21,9 +21,18 @@ _lock = threading.Lock()
 def _prompt(ref: str, ref_text: str):
     key = (ref, os.path.getmtime(ref))
     if key not in _prompts:
+        import numpy as np
+        import soundfile as sf
+
         _prompts.clear()
+        # The voice carries on from where the clip stops. A clip that stops mid-talk has its last words said again at the start of
+        # replies, so it is given a pause, and its words a full stop.
+        x, sr = sf.read(ref, dtype="float32", always_2d=True)
+        audio = (np.concatenate([x.mean(axis=1), np.zeros(sr // 2, np.float32)]), sr)
+        if ref_text and ref_text[-1] not in ".!?":
+            ref_text += "."
         # with no words for the clip (a language the listener does not know) the voice is learned from its sound alone
-        _prompts[key] = _model.model.create_voice_clone_prompt(ref_audio=ref, ref_text=ref_text or None, x_vector_only_mode=not ref_text)
+        _prompts[key] = _model.model.create_voice_clone_prompt(ref_audio=audio, ref_text=ref_text or None, x_vector_only_mode=not ref_text)
     return _prompts[key]
 
 

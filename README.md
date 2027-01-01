@@ -11,6 +11,11 @@ Needs an NVIDIA driver; the first install downloads about 35 GB. On Linux (tried
 
 ## New in this version
 
+### v3.0.1
+
+- **Better:** with the camera on, it notices when somebody else is doing the talking, says so ("that doesn't sound like Sam") and asks who it is. If it already knows the other voice, it switches to that person, and back again when you speak.
+- **Fixed:** replies no longer start by repeating the last words of a voice clip that stops mid-sentence.
+
 ### v3.0.0
 
 - **Added:** Linux support, as a ready-made download or from the source. The microphone, camera and app window haven't been tested on Linux yet.

@@ -90,6 +90,9 @@ def _listen(sess: "Session", text: str = "") -> None:
         return
     camera = bool(getattr(sess, "image", None))
     pid, score = _people.match_voice(sig)
+    seen = _people.get(getattr(sess, "stranger", None))
+    if seen and (_people.voice_like(seen, sig) or 0.0) >= _people.VOICE_ASK:  # the one the camera knows is talking again
+        sess.person, sess.told, sess.face, sess.stranger, sess.unheard, sess.held = seen["id"], False, None, None, [], []
     p = _people.get(sess.person)
     if p:
         like = _people.voice_like(p, sig)
@@ -98,13 +101,22 @@ def _listen(sess: "Session", text: str = "") -> None:
             sess.voice_misses = 0
             return
         other = pid != p["id"] and score >= _people.VOICE_SURE  # it is clearly somebody we know
+        if camera and other:  # the camera shows one person, but somebody else we know is talking
+            sess.person, sess.told, sess.stranger, sess.voice_misses, sess.held = pid, True, p["id"], 0, []
+            return
         if not other and like >= _people.VOICE_OTHER:
             return
         sess.voice_misses += 1
         sess.doubt = True
         _log(f"that did not sound like {p['name']}")
-        if camera or not (other or sess.voice_misses >= 2):
-            return  # the camera says who is there (somebody else may be talking); or one odd moment is not a new person
+        if camera:
+            if like < _people.VOICE_OTHER or sess.voice_misses >= 2:  # somebody else is talking, whoever the camera shows
+                sess.person, sess.told, sess.stranger, sess.held, sess.unheard = None, False, p["id"], [], [sig]
+                sess.voice_misses, sess.doubt = 0, False  # what they say is theirs: a name in it gets them a record
+                sess.line = f"[puzzled] Hang on, that doesn't sound like {p['name']}. [interested] Who's talking?"
+            return
+        if not (other or sess.voice_misses >= 2):
+            return  # one odd moment is not a new person
         sess.person, sess.told, sess.held, sess.asked_name, sess.doubt, sess.voice_misses = None, False, [], False, False, 0
     known = score >= _people.VOICE_ASK
     if camera:
@@ -134,6 +146,11 @@ def _look(sess: "Session", image: str | None) -> None:
         sig = _people.signature(image)
         if sig is None:
             return
+        if getattr(sess, "stranger", None):  # a face that passes for the one not talking says nothing about who is
+            near, score = _people.match(sig)
+            if near == sess.stranger and score >= _people.SAME:
+                sess.seen = sig
+                return
         pid = _people.identify(sig)
         before, sess.seen, sess.told = sess.seen, sig, False
         somebody_else = before is not None and sum(a * b for a, b in zip(before, sig)) < _people.OTHER

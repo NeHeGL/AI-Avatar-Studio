@@ -185,6 +185,7 @@ class Session:
         self.voice_now: list[float] | None = None  # voice signature of what was just heard
         self.unheard: list[list[float]] = []  # voice signatures of somebody not yet named
         self.voice_misses = 0  # things said in a row in a voice unlike the person's
+        self.stranger: str | None = None  # id of the one the camera knows while somebody else is doing the talking
         self.doubt = False  # this was not said in the person's voice: no notes are taken from it
         self.by_voice = False  # `guess` came from how they sound
         self.claim: str | None = None  # id of the person they say they are, until their voice has been heard
